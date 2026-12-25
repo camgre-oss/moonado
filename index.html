@@ -27,12 +27,13 @@
 
 <section id="title" hidden>
   <header class="mast"><p class="date"><span class="dateline"></span><span data-t="forecast"></span></p>
-    <h1 class="logo" aria-label="Moonado"><span class="moo">MOO</span><span class="was" data-pen="strike"><i data-t="paper"></i></span><span class="nado">nado</span></h1></header>
+    <h1 class="logo" aria-label="Moonado"><span class="moo">MOO</span><button class="was" id="bWas" data-pen="strike"><i data-t="paper"></i></button><span class="nado">nado</span></h1></header>
   <p id="tag"></p>
   <div id="go"><p id="startTxt"></p><button id="play" data-pen="fill"><span data-t="play"></span></button></div>
   <nav>
     <button id="bDaily" data-cut><b data-t="daily"></b><small id="dailySub"></small></button>
     <button id="bUp" data-cut><b data-t="shop"></b><small id="upSub"></small></button>
+    <button id="bTown" data-cut><b data-t="yourTown"></b><small id="townNow"></small></button>
     <button id="bAlbum" data-cut><b data-t="album"></b><small id="albumSub"></small></button>
   </nav>
 </section>
@@ -41,7 +42,7 @@
 <section id="extend" class="over" hidden><div class="slip" data-cut>
   <h2 data-t="extTitle"></h2><p id="extGoal"></p>
   <div class="coupon"><b data-t="extCoupon"></b><p data-t="extSub"></p></div>
-  <div class="pair"><button id="extNo" data-pen="fill"><span data-t="extNo"></span></button><button id="extYes" class="ad" data-pen="fill"><svg viewBox="0 0 26 20" aria-hidden="true"><path class="scr" d="M1.500 2h23v16h-23z"/><path class="tri" d="M10 6l7 4-7 4z"/></svg><span data-t="extBtn"></span></button></div><i id="extBar"></i>
+  <div class="pair"><button id="extNo" data-pen="ring"><span data-t="extNo"></span></button><button id="extYes" class="ad" data-pen="fill"><svg viewBox="0 0 26 20" aria-hidden="true"><path class="scr" d="M1.500 2h23v16h-23z"/><path class="tri" d="M10 6l7 4-7 4z"/></svg><span data-t="extBtn"></span></button></div><i id="extBar"></i>
 </div></section>
 
 <section id="news" class="over" hidden>
@@ -50,15 +51,15 @@
     <div class="cols">
       <div class="lead">
         <h2 id="headline"></h2><p id="deck"></p>
-        <figure><canvas id="photo" width="960" height="640"></canvas><figcaption data-t="caption"></figcaption></figure>
+        <figure class="shot"><canvas id="photo" width="960" height="640"></canvas><i id="drawIt" data-t="drawIt" hidden></i><figcaption data-t="caption"></figcaption></figure>
         <div class="facts"><dl id="stats"></dl><figure class="map"><canvas id="map" width="240" height="240"></canvas><figcaption data-t="map"></figcaption></figure></div>
         <ol id="road"></ol>
         <div class="coupon row2" id="x2box"><b data-t="x2Coupon"></b><p id="x2sub"></p><button id="x2" class="ad" data-pen="fill"><svg viewBox="0 0 26 20" aria-hidden="true"><path class="scr" d="M1.500 2h23v16h-23z"/><path class="tri" d="M10 6l7 4-7 4z"/></svg><span id="x2t"></span></button></div>
         <p class="brief"><b data-t="briefs"></b> <span id="brief"></span></p>
       </div>
-      <div class="ads"><h3><span data-t="shop"></span><small><span data-t="purse"></span> <b id="bank"></b></small></h3><div id="ups"></div></div>
+      <div class="ads"><h3><span data-t="shop"></span><small><span data-t="purse"></span> <b id="bank"></b></small></h3><p id="fixed" data-t="fixed" hidden></p><div id="ups"></div></div>
     </div>
-    <footer><button id="bHome" class="pen-btn" data-t="home"></button><button id="bShare" class="pen-btn" data-t="share"></button><button id="again" data-pen="fill"><span data-t="again"></span></button></footer>
+    <footer><p id="wish" hidden><img alt=""><span></span></p><button id="bHome" class="pen-btn" data-t="home"></button><button id="bShare" class="pen-btn" data-t="share"></button><button id="again" data-pen="fill"><span data-t="again"></span></button></footer>
   </article>
 </section>
 
@@ -66,15 +67,20 @@
   <h2 data-t="wanted"></h2><img id="face" alt=""><h3 data-t="moon"></h3><p data-t="moonText"></p><p id="moonNew"></p><button id="moonBtn" data-pen="fill"><span data-t="moonBtn"></span></button>
 </div></section>
 
-<section id="album" class="over" hidden><div class="sheet">
-  <header><h2 data-t="album"></h2><button class="pen-btn close" data-t="back"></button></header>
+<section id="album" class="over" role="dialog" aria-modal="true" aria-labelledby="albumH" hidden><div class="sheet">
+  <header><h2 id="albumH" data-t="album"></h2><button class="pen-btn close" data-t="back"></button></header>
   <div id="cards"></div>
   <h2 data-t="pens"></h2><div id="skins"></div>
   <div id="move" hidden><h2 data-t="move"></h2><p data-t="moveText"></p><p><input id="code" spellcheck="false" autocomplete="off"><button id="bPaste" class="pen-btn" data-t="movePaste"></button></p><p id="moveNote" role="status"></p></div>
 </div></section>
 
-<section id="shareBox" class="over" hidden><div class="slip" data-cut>
-  <h2 data-t="shareT"></h2><img id="shareImg" alt="Moonado"><p id="shareNote" role="status" data-t="save"></p>
+<section id="townBox" class="over" role="dialog" aria-modal="true" aria-labelledby="townH" hidden><form class="slip" data-cut>
+  <h2 id="townH"><label for="townIn" data-t="townAsk"></label></h2><p><input id="townIn" class="name" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Moo"></p><p data-t="townSub"></p>
+  <div class="acts"><button type="button" class="pen-btn close" data-t="back"></button><button data-pen="fill"><span data-t="townBtn"></span></button></div>
+</form></section>
+
+<section id="shareBox" class="over" role="dialog" aria-modal="true" aria-labelledby="shareH" hidden><div class="slip" data-cut>
+  <h2 id="shareH" data-t="shareT"></h2><img id="shareImg" alt="Moonado"><p class="mine"><label for="townToo" data-t="yourTown"></label><input id="townToo" class="name" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Moo"></p><p id="shareNote" role="status" data-t="save"></p>
   <div class="acts"><button class="pen-btn close" data-t="back"></button><button id="copy" data-pen="fill"><span data-t="copy"></span></button></div>
 </div></section>
 

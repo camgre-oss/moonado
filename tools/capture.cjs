@@ -1,17 +1,19 @@
 // Covers and trailers, frame by frame, from the real game. Needs a local server: PORT=8301 npm start
 //   node tools/capture.cjs cover <out.png> <w> <h>
-//   node tools/capture.cjs clip <dir> <w> <h> <scene> [dpr] [from] [to]     frames of one scene as numbered pictures
+//   node tools/capture.cjs clip <dir> <w> <h> <scene> [dpr] [from] [to]     frames of one scene as numbered pictures; CAP=en|es|pt adds the cuttings, HUD=0 hides the counters
+//   node tools/capture.cjs end <dir> <w> <h> 0 [dpr]                        frames of the closing card; LINK=… adds an address
 //   node tools/capture.cjs sound <out.wav> <w> <h>                          the sound of all scenes in a row, in time with the pictures
 //   node tools/capture.cjs times - <w> <h>                                  when each loop closes, to choose where scenes start
 const fs = require('fs'), B = require('./browser.cjs'); const [,, mode, out, w, h, sc = 0, dpr = 1, from = 0, to = 1e9] = process.argv, FPS = 30, URL = process.env.URL || 'http://localhost:8301/';
 // Where each scene starts, how big the storm is, how long it lasts, and what the pen does.
-const SC = [
-  { x: 12, z: 2, r: 1.75, sec: 3.4, loops: ['chicken', 'hay'] },
-  { x: 30, z: -96, r: 3.1, sec: 3.2, loops: ['cow', 'sheep', 'pig'] },
-  { x: 0, z: -178, r: 7.2, sec: 3.4, loops: ['house', 'car'] },
-  { x: 0, z: -470, r: 14.5, sec: 3.6, loops: ['apartment', 'skyscraper'] },
-  { x: 0, z: -560, r: 23, sec: 6.6, moon: true },
+const SC = process.env.SC ? JSON.parse(process.env.SC) : [
+  { x: 12, z: 2, r: 1.75, pre: 1.5, sec: 2.9, loops: ['chicken', 'hay'], cap: { en: 'Hens missing.', es: 'Faltan gallinas.', pt: 'Sumiram galinhas.' } },
+  { x: 0, z: -100, r: 3.6, pre: 1.7, sec: 2.8, loops: ['cow', 'sheep', 'pig'], cap: { en: 'Cows too.', es: 'Y vacas.', pt: 'E vacas.' } },
+  { x: -40, z: -230, r: 9, pre: 2, sec: 2.8, loops: ['house', 'car', 'tree', 'bus'], cap: { en: 'Also, the town.', es: 'También el pueblo.', pt: 'A cidade também.' } },
+  { x: 30, z: -450, r: 16, pre: 3.1, sec: 3, loops: ['apartment', 'skyscraper', 'car', 'bus'], cap: { en: 'Downtown: gone.', es: 'El centro ya no está.', pt: 'O centro já era.' } },
+  { x: 0, z: -560, r: 23, sec: 7.4, moon: true, cap: { en: 'Surely not the Moon.', es: 'La Luna no será, ¿no?', pt: 'A Lua não, né?' } },
 ];
+const { CAP, HUD, LINK = '' } = process.env, TAG = { en: 'Lasso the Moon.', es: 'Échale el lazo a la Luna.', pt: 'Laça a Lua.' };
 // The page is driven by hand: every step is one thirtieth of a second, and chance is always the same.
 const hands = () => {
   let cb, ms = 1000, seed = 7; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647; window.__seed = n => { seed = n; }; window.requestAnimationFrame = f => (cb = f, 1); const every = []; const SI = window.setInterval; window.setInterval = (f, t) => t === 60 ? every.push(f) : SI(f, t);
@@ -40,7 +42,10 @@ const setup = (p, i) => p.evaluate(([c, i]) => {
   await p.goto(URL); await p.waitForFunction(() => window.__game?.state === 'ready'); await p.evaluate(async () => { document.getElementById('boot').remove(); window.__types = (await import(new URL('js/data.js', location.href).href)).TYPES; });
   if (mode === 'times' || mode === 'sound') await p.evaluate(() => { __game.renderer.render = () => {}; }); // nobody looks
   await p.addStyleTag({ content: '#note,#stick,#gust,#mute,.cash small,#moonBtn,#moonNew{display:none!important}*{transition:none!important}' });
-  if (mode === 'cover') {
+  // A cutting from the paper, slapped on the picture.
+  const paste = (text, css) => p.evaluate(async ([text, css]) => { document.getElementById('cutting')?.remove(); if (!text) return; const e = document.createElement('div'); e.id = 'cutting'; e.dataset.cut = ''; e.textContent = text; e.style.cssText = `position:fixed;z-index:9;font-family:Head;line-height:1;white-space:nowrap;color:var(--key);animation:drop .3s cubic-bezier(.2,1.3,.4,1) both;${css}`; document.body.append(e); (await import(new URL('js/doodle.js', location.href).href)).doodle(); }, [text, css]);
+  const tall = +h > +w; if (HUD === '0') await p.addStyleTag({ content: '#hud{display:none!important}' }); const lang = CAP || 'en'; if (lang !== 'en') await p.evaluate(l => { const s = document.getElementById('lang'); s.value = l; s.dispatchEvent(new Event('change')); }, lang);
+  if (mode === 'cover' || mode === 'end') {
     const P = +h > +w, Q = +h === +w, cov = process.env.COV ? JSON.parse(process.env.COV) : P ? [.4, .1, .215, 84, 15, -.16, .2] : Q ? [.43, .1, .23, 76, 17, -.15, .2] : [.6, .2, .3, 78, 41, -.13, .2];
     await p.addStyleTag({ content: `#hud,#pops,#shout,#balloon,#title,#corner,#poster{display:none!important}#coverLogo{position:fixed;z-index:9;left:${P ? 5 : Q ? 5 : 3.6}vw;top:${P ? 3.2 : Q ? 3.5 : 6}vh;font-size:${P ? 24.5 : Q ? 22 : 14.6}vw}` });
     await p.evaluate(cov => {
@@ -50,9 +55,15 @@ const setup = (p, i) => p.evaluate(([c, i]) => {
       for (let k = 0; k < 70; k++) { if (k % 3 === 0) feed(); __step(1); }
       const P = []; for (let i = 0; i < 30; i++) P.push([s.x + r * 1.2 + Math.cos(i / 30 * 6.283 + 3.1) * r * 1.4, s.z + Math.sin(i / 30 * 6.283 + 3.1) * r * 1.4]); const d = s.draw; s.draw = () => { s.draw = d; s.close(P); }; for (let k = 0; k < 44; k++) { if (k % 3 === 0) feed(); __step(1); }
     }, cov);
-    await p.screenshot({ path: out, timeout: 90000 });
+    if (mode === 'cover') await p.screenshot({ path: out, timeout: 90000 });
+    else {
+      fs.mkdirSync(out, { recursive: true }); await paste(TAG[lang], tall ? 'left:7vw;bottom:25vh;font-size:12.5vw;padding:.28em .4em .24em' : 'left:4vw;bottom:9vh;font-size:9vh;padding:.28em .4em .24em');
+      if (LINK) await p.evaluate(([t, tall]) => { const e = document.createElement('p'); e.textContent = t; e.style.cssText = `position:fixed;z-index:9;margin:0;font-family:Pen;color:var(--pen);paint-order:stroke fill;-webkit-text-stroke:10px var(--white);${tall ? 'left:7vw;bottom:19.5vh;font-size:8vw' : 'left:4vw;bottom:2.4vh;font-size:5.4vh'}`; document.body.append(e); }, [LINK, tall]);
+      for (let i = 0; i < 1.9 * FPS; i++) { await p.evaluate(() => { __game.cine.t = 1.45; __step(1); }); await p.screenshot({ path: `${out}/${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 92 }); }
+    }
   } else if (mode === 'clip') {
-    fs.mkdirSync(out, { recursive: true }); const c = SC[sc]; await setup(p, +sc); const N = Math.round(c.sec * FPS); for (let i = 0; i < N && i < +to; i++) { await p.evaluate(c => { __pilot(c); __step(1); }, c); if (i >= +from) await p.screenshot({ path: `${out}/${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 92 }); }
+    fs.mkdirSync(out, { recursive: true }); const c = SC[sc]; await setup(p, +sc); const N = Math.round(c.sec * FPS); if (CAP) await paste(c.cap[lang], tall ? `left:7vw;top:${c.moon ? 8.5 : 14}vh;`+'font-size:12.5vw;padding:.28em .4em .24em;rotate:-2deg' : 'left:4vw;bottom:8vh;font-size:10vh;padding:.28em .4em .24em;rotate:-2deg');
+    for (let i = 0; i < N && i < +to; i++) { if (c.moon && i === 60) await paste(''); await p.evaluate(c => { __pilot(c); __step(1); }, c); if (i >= +from) await p.screenshot({ path: `${out}/${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 92 }); }
     console.log(await p.evaluate(() => [__game.state, 'loops', __game.sim.lassos, 'best', __game.sim.bestLasso, 'r', __game.sim.r.toFixed(1)].join(' ')));
   } else if (mode === 'times') {
     for (let i = 0; i < SC.length; i++) if (!SC[i].moon) { SC[i].pre = 0; await setup(p, i); console.log(i, (await p.evaluate(c => { const l = []; let n = 0; for (let k = 0; k < 300; k++) { __pilot(c); __step(1); const s = __game.sim; if (s.lassos > n) { n = s.lassos; l.push((k / 30).toFixed(1) + 's ×' + s.bestLasso + ' r' + s.r.toFixed(1)); } } return l; }, SC[i])).join(' | ')); }

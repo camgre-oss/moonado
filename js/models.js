@@ -15,7 +15,19 @@ function merge(parts) {
   const count = l => l.reduce((a, g) => a + g.P.length / 3, 0), rim = gs.filter(g => g.ink !== INK.k), n = count(gs), all = n + count(rim), P = new Float32Array(all * 3), N = new Float32Array(all * 3), C = new Float32Array(all).fill(9); let i = 0;
   for (const g of gs) { P.set(g.P, i * 3); N.set(g.N, i * 3); C.fill(g.ink, i, i += g.P.length / 3); }
   for (const g of rim) { for (let v = 0, m = g.P.length / 3; v < m; v++) { const w = (i + (v % 3 ? v - v % 3 + 3 - v % 3 : v)) * 3; for (let k = 0; k < 3; k++) { P[w + k] = g.P[v * 3 + k]; N[w + k] = g.S[v * 3 + k]; } } i += g.P.length / 3; }
-  const g = new T.BufferGeometry(); for (const [k, a, d] of [['position', P, 3], ['normal', N, 3], ['ink', C, 1]]) g.setAttribute(k, new T.BufferAttribute(a, d)); g.fill = n; return g;
+  const g = new T.BufferGeometry(); for (const [k, a, d] of [['position', P, 3], ['normal', N, 3], ['ink', C, 1]]) g.setAttribute(k, new T.BufferAttribute(a, d)); g.fill = n; return weld(g, gs);
+}
+// Same triangles, but every corner is computed once. `shade` lists the triangles that cast a shadow: all but the window panes (12 corners), which lie flat on their wall.
+function weld(g, parts) {
+  const A = ['position', 'normal', 'ink'].map(k => g.attributes[k]), all = A[0].count, seen = new Map(), at = new Map(), ix = new Uint16Array(all), from = [], flat = new Uint16Array(g.fill), pts = [];
+  for (let i = 0; i < all; i++) {
+    const p = `${Math.round(A[0].getX(i) * 2000)},${Math.round(A[0].getY(i) * 2000)},${Math.round(A[0].getZ(i) * 2000)}`, k = `${p},${Math.round(A[1].getX(i) * 200)},${Math.round(A[1].getY(i) * 200)},${Math.round(A[1].getZ(i) * 200)},${A[2].getX(i)}`;
+    let n = seen.get(k); if (n === undefined) { seen.set(k, n = from.length); from.push(i); } ix[i] = n;
+    if (i < g.fill) { let q = at.get(p); if (q === undefined) { at.set(p, q = pts.length / 3); pts.push(A[0].getX(i), A[0].getY(i), A[0].getZ(i)); } flat[i] = q; }
+  }
+  const o = new T.BufferGeometry(); ['position', 'normal', 'ink'].forEach((k, j) => { const s = A[j].itemSize, a = new Float32Array(from.length * s); from.forEach((v, n) => { for (let c = 0; c < s; c++) a[n * s + c] = A[j].array[v * s + c]; }); o.setAttribute(k, new T.BufferAttribute(a, s)); });
+  o.setIndex(new T.BufferAttribute(ix, 1)); o.fill = g.fill; const s = []; let i = 0; for (const p of parts) { const n = p.P.length / 3; if (n !== 12) for (let v = i; v < i + n; v++) s.push(flat[v]); i += n; }
+  o.shade = new T.BufferGeometry(); o.shade.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); o.shade.setIndex(s); return o;
 }
 const B = (w, h, d) => new T.BoxGeometry(w, h, d);
 const Y = (a, b, h, s = 8) => new T.CylinderGeometry(a, b, h, s);
@@ -54,8 +66,8 @@ export const MODELS = {
   bush: () => [[S(.82, 8, 5), 'y', [0, .6, 0], [0, 0, 0], [1.05, .82, 1]], [S(.58, 7, 4), 'y', [.7, .44, .25]], [S(.54, 7, 4), 'y', [-.68, .42, -.15]]],
   fence: () => [[B(.24, 1.3, .2), 'w', [-.9, .65, 0]], [B(.24, 1.3, .2), 'w', [.9, .65, 0]], [B(2.7, .24, .12), 'w', [0, .86, 0]], [B(2.7, .24, .12), 'w', [0, .42, 0]]],
   scarecrow: () => [[B(.18, 2.6, .18), 'k', [0, 1.3, 0]], [B(2.3, .16, .16), 'k', [0, 1.9, 0]], [B(.95, 1.15, .5), 'r', [0, 1.6, 0]], [B(1.8, .42, .4), 'r', [0, 1.9, 0]], [I(.42, 1), 'w', [0, 2.5, 0]], [Y(.8, .8, .1, 10), 'y', [0, 2.78, 0], [.1, 0, .1]], [K(.42, .8, 8), 'y', [0, 3.15, 0], [.1, 0, .1]], ...eyes(.14, 2.52, .38, .07).map(([g, c]) => [g, c, [c ? .15 : 0, 2.52, .4]]).slice(0, 1), [I(.07), 'k', [-.15, 2.52, .4]]],
-  mailbox: () => [[B(.18, 1, .18), 'k', [0, .5, 0]], [B(.95, .55, .55), 'r', [0, 1.25, 0]], [B(.1, .5, .1), 'y', [.25, 1.7, .3]]],
-  hydrant: () => [[Y(.3, .34, .95, 9), 'r', [0, .47, 0]], [S(.32, 9, 5), 'r', [0, .98, 0]], [Y(.15, .15, 1, 7), 'w', [0, .62, 0], [1.571, 0, 0]]],
+  mailbox: () => [[B(.18, 1, .18), 'k', [0, .5, 0]], [B(1, .42, .6), 'r', [0, 1.2, 0]], [Y(.3, .3, 1, 12), 'r', [0, 1.41, 0], [0, 0, 1.571]], [B(.05, .1, .4), 'k', [.51, 1.4, 0]], [B(.05, .26, .34), 'w', [.51, 1.16, 0]], [B(.1, .62, .1), 'k', [-.2, 1.72, .33]], [B(.34, .24, .08), 'y', [-.06, 1.94, .33]]],
+  hydrant: () => [[Y(.46, .5, .16, 10), 'k', [0, .08, 0]], [Y(.27, .31, .95, 10), 'r', [0, .6, 0]], [Y(.39, .39, .1, 10), 'w', [0, 1.02, 0]], [S(.31, 10, 6), 'r', [0, 1.08, 0]], [Y(.1, .12, .22, 6), 'k', [0, 1.45, 0]], [Y(.17, .17, 1.14, 8), 'r', [0, .74, 0], [1.571, 0, 0]], [Y(.2, .2, .12, 8), 'k', [0, .74, .56], [1.571, 0, 0]], [Y(.2, .2, .12, 8), 'k', [0, .74, -.56], [1.571, 0, 0]], [Y(.2, .2, .3, 9), 'w', [.36, .66, 0], [0, 0, 1.571]]],
   sheep: () => [[I(.9, 1), 'w', [0, 1.2, 0], [0, 0, 0], [1.25, .98, 1]], [S(.45, 6, 4), 'w', [.72, 1.92, 0]], [S(.4, 6, 4), 'w', [-.85, 1.5, .3]], ...legs('k', .5, .34, .62, .24), [B(.62, .66, .56), 'k', [1.18, 1.5, 0]], [I(.12), 'w', [1.45, 1.66, .25]], [I(.12), 'w', [1.45, 1.66, -.25]]],
   pig: () => [[I(.86, 1), 'w', [0, 1.02, 0], [0, 0, 0], [1.3, .9, .95]], ...legs('k', .55, .3, .5, .26), [I(.55, 1), 'w', [.95, 1.35, 0]], [Y(.27, .3, .34, 9), 'r', [1.46, 1.28, 0], [0, 0, 1.571]], [K(.2, .42, 4), 'r', [.88, 1.95, .3], [.25, 0, 0]], [K(.2, .42, 4), 'r', [.88, 1.95, -.3], [-.25, 0, 0]], ...eyes(1.32, 1.56, .3, .075), [Y(.3, .3, .1, 8), 'k', [-.35, 1.5, .5], [1.1, 0, 0]]],
   cow: () => [[B(2.3, 1.2, 1.15), 'w', [0, 1.45, 0]], ...legs('w', .85, .38, .9, .32), ...legs('k', .85, .38, .2, .36), [B(.85, .85, 1.22), 'k', [-.5, 1.72, 0]], [B(.55, .6, 1.2), 'k', [.62, 1.3, 0]], [B(.95, .95, .86), 'w', [1.55, 2.05, 0]], [B(.42, .55, .92), 'p', [1.98, 1.84, 0]], [B(.44, .12, .5), 'k', [1.99, 1.94, 0]], [B(.24, .26, 1.5), 'k', [1.32, 2.36, 0]], [K(.13, .5, 5), 'y', [1.4, 2.72, .32], [.3, 0, 0]], [K(.13, .5, 5), 'y', [1.4, 2.72, -.32], [-.3, 0, 0]], [B(.13, .22, .9), 'k', [1.82, 2.28, 0]], [B(.12, .95, .12), 'k', [-1.24, 1.4, 0], [0, 0, -.3]], [I(.34), 'p', [-.42, .84, 0]]],

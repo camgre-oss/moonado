@@ -38,13 +38,18 @@ export class World {
           vec2 p=vW-vec2(${F(MAP.w / 2)},0.);vec4 z=texture2D(uText,vec2(vW.x-6.,-vW.y)/64.);if(o>5.)k=max(k,cut(z.r));
         }
         gl_FragColor=vec4(mix(mix(c,uInk,k),uFar,haze(vD)),1.);}`, { uMap: { value: this.tex }, uTile: { value: tile }, uText: this.uText = { value: tile } }));
-    this.ground.frustumCulled = false; this.ground.renderOrder = -2; scene.add(this.ground);
+    this.ground.frustumCulled = false; this.ground.renderOrder = 2; this.ground.material.depthWrite = false; scene.add(this.ground);
 
     // Sky: bare paper that gets darker upwards, in coarse dots.
-    this.sky = new T.Mesh(new T.SphereGeometry(1900, 24, 16), shader('varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    this.sky = new T.Mesh(new T.SphereGeometry(1900, 24, 9, 0, Math.PI * 2, 0, Math.PI * .5625), shader('varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       `varying vec3 p;void main(){float h=normalize(p).y;vec2 q=mat2(.7071,.7071,-.7071,.7071)*gl_FragCoord.xy/(uDot*1.7),f=fract(q)-.5;float t=smoothstep(.03,.62,h)*.62,r=sqrt(t)*.564,a=.4/uDot;
-      gl_FragColor=vec4(mix(uFar,uPaper,1.-smoothstep(r-a,r+a,length(f))),1.);}`, {}, { side: T.BackSide, depthWrite: false })); this.sky.frustumCulled = false; this.sky.renderOrder = -3; scene.add(this.sky);
+      gl_FragColor=vec4(mix(uFar,uPaper,1.-smoothstep(r-a,r+a,length(f))),1.);}`, {}, { side: T.BackSide, depthWrite: false })); this.sky.frustumCulled = false; this.sky.renderOrder = 1; scene.add(this.sky);
     this.moon = new Moon(scene);
+
+    // The name of the town, printed on the ground as on a map: where you start and at the way in.
+    this.sign = document.createElement('canvas'); this.sign.width = 1024; this.sign.height = 256; this.signTex = new T.CanvasTexture(this.sign); this.signTex.anisotropy = 4; const sg = new T.PlaneGeometry(1, 1); sg.rotateX(-Math.PI / 2);
+    const sm = shader('varying vec2 vU;varying float vD;void main(){vU=uv;vec4 v=modelViewMatrix*vec4(position,1.);vD=-v.z;gl_Position=projectionMatrix*v;}', 'varying vec2 vU;varying float vD;uniform sampler2D uMap;void main(){vec4 m=texture2D(uMap,vU);float w=cut(m.r),a=max(w,cut(m.g));if(a<.02)discard;gl_FragColor=vec4(mix(mix(uInk,uWhite,w),uFar,haze(vD)),a);}', { uMap: { value: this.signTex } }, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -.5, polygonOffsetUnits: -.5 });
+    this.signs = [[7, -12, 22], [-2, MAP.farm + 14, 40]].map(([x, z, w]) => { const m = new T.Mesh(sg, sm); m.position.set(x, .02, z); m.userData.w = w; m.renderOrder = -1; scene.add(m); return m; });
 
     // Drops of ink: the pen drinks them.
     const dg = new T.LatheGeometry([[0, -1], [.45, -.88], [.78, -.5], [.84, -.1], [.66, .35], [.34, .85], [.1, 1.35], [0, 1.6]].map(([a, b]) => new T.Vector2(a, b)), 14), sh = shader('varying vec3 vN;varying float vD;void main(){vN=normalize(mat3(viewMatrix)*mat3(instanceMatrix)*normal);vec4 v=viewMatrix*instanceMatrix*vec4(position,1.);vD=-v.z;gl_Position=projectionMatrix*v;}', 'varying vec3 vN;varying float vD;void main(){float l=dot(vN,normalize(vec3(-.45,.5,.75)));gl_FragColor=vec4(mix(l>.9?uWhite:uPen,uFar,haze(vD)*.6),1.);}');
@@ -55,6 +60,13 @@ export class World {
     // Bits of paper flying about.
     this.bitN = 160; this.bits = new T.InstancedMesh(new T.PlaneGeometry(1, 1), shader('varying vec3 vC;void main(){vC=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}', 'varying vec3 vC;void main(){float k=vC.r;gl_FragColor=vec4(k<.5?uInk:k<1.5?uWhite:k<2.5?uRed:k<3.5?uYel:uPen,1.);}', {}, { side: T.DoubleSide }), this.bitN); this.bits.frustumCulled = false; scene.add(this.bits);
     this.bit = [...Array(this.bitN)].map(() => ({ life: 0 })); this.bi = 0; this.bits.instanceColor = new T.InstancedBufferAttribute(new Float32Array(this.bitN * 3), 3);
+  }
+
+  // Writes the name of the town on the ground.
+  label(name) {
+    const g = this.sign.getContext('2d'), W = 1024, H = 256; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.font = '100px Mast, serif'; g.letterSpacing = '6px';
+    const em = g.measureText(name.toUpperCase()).width / 100, size = Math.min(190, (W - 40) / em); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = `${size}px Mast, serif`; g.strokeStyle = '#0f0'; g.lineWidth = 4 + size * .05; g.strokeText(name.toUpperCase(), W / 2, H / 2 + 6); g.globalCompositeOperation = 'lighter'; g.fillStyle = '#f00'; g.fillText(name.toUpperCase(), W / 2, H / 2 + 6); this.signTex.needsUpdate = true;
+    for (const m of this.signs) { const k = Math.min(1, em * size / (W - 40)); m.scale.set(m.userData.w / Math.max(k, .6), 1, m.userData.w / Math.max(k, .6) / 4 * (1.5 + Math.min(1.1, 190 / size * .35))); }
   }
 
   palette(i) { return this.ed = setEdition(i); }
@@ -95,7 +107,7 @@ export class World {
   // `arrange` copies the visible ones to the GPU buffer, those near the storm first, because only those cast a shadow.
   addMesh(t, cap) {
     for (const k of ['meshes', 'shades']) { const old = this[k][t]; if (old) { this.scene.remove(old); old.dispose(); } }
-    const g = this.geo[t], m = this.meshes[t] = new T.InstancedMesh(g, this.meshes[t]?.material || inkMat(g.boundingSphere.radius * 2), cap), s = this.shades[t] = new T.InstancedMesh(g.shade ||= flat(g), this.shadeM, 1);
+    const g = this.geo[t], m = this.meshes[t] = new T.InstancedMesh(g, this.meshes[t]?.material || inkMat(g.boundingSphere.radius * 2), cap), s = this.shades[t] = new T.InstancedMesh(g.shade, this.shadeM, 1);
     Object.assign(m, { cap, base: new Float32Array(cap * 16), hue: new Float32Array(cap * 3), size: g.boundingSphere.radius, midY: g.boundingSphere.center.y, near: 0, count: 0, d0: cap, d1: -1, frustumCulled: false });
     m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage); s.instanceMatrix = m.instanceMatrix; s.frustumCulled = false; s.renderOrder = -1; this.scene.add(m, s); return m;
   }
@@ -168,9 +180,6 @@ export class World {
     this.flush(); this.sky.position.copy(cam.position); this.ground.position.set(0, 0, -400);
   }
 }
-
-// Only the shape itself, without its outline: shadows need nothing else.
-function flat(g) { const f = new T.BufferGeometry(); f.setAttribute('position', new T.BufferAttribute(g.attributes.position.array.subarray(0, g.fill * 3), 3)); f.boundingSphere = g.boundingSphere; return f; }
 
 // Hand-made marks, 24 x 24 m, one kind per colour channel: red grass, green stubble, blue furrows.
 function patterns() {

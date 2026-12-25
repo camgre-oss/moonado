@@ -16,9 +16,9 @@ export class Moon {
         float e=cut(f.b),pu=0.;for(int i=0;i<2;i++){vec2 c=vec2(i==0?-.3:.3,.13)+uGaze*vec2(.075,.06);pu=max(pu,1.-smoothstep(.052-a,.052+a,length(p-c)));}
         k=mix(k,max(pu,cut(f.g)),e);if(uBlink>.5&&e>.5)k=abs(p.y-.1)<.02?1.:0.;
         k=max(k,smoothstep(.955-a,.955+a,r));gl_FragColor=vec4(mix(uWhite,uInk,k),1.);}`,
-      { uFace: { value: this.tex }, uGaze: this.gaze, uBlink: this.blink }, { depthTest: false, depthWrite: false });
+      { uFace: { value: this.tex }, uGaze: this.gaze, uBlink: this.blink }, { depthWrite: false });
     // Drawn right after sky and ground, so it always hangs behind the buildings and never sinks into the horizon.
-    this.mesh = new T.Mesh(new T.CircleGeometry(1, 72), this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = -1; scene.add(this.mesh); this.draw(0);
+    this.mesh = new T.Mesh(new T.CircleGeometry(1, 72), this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; scene.add(this.mesh); this.draw(0);
   }
   // f: 0 smug · .5 uneasy · 1 terrified · 1.6 screaming
   draw(f) {

@@ -179,7 +179,7 @@ export class Sim {
       const ok = this.r >= this.needOf(T.tier);
       if (d < reach + T.rad * .35 && ok) { this.eat(o, T); continue; }
       if (!ok && !o.due && d < this.r + T.rad) ev.push({ e: 'block', o, tier: T.tier });
-      if (T.flee && d < scare && !o.due) {
+      if (T.flee && d < scare && !o.due && !this.coach?.includes(o)) {
         o.x += dx / d * T.flee * dt; o.z += dz / d * T.flee * dt; o.rot = Math.atan2(-dz, dx); o.run = this.elapsed;
         this.grid.move(o); ev.push({ e: 'move', o });
       }
@@ -209,12 +209,20 @@ export class Sim {
     let A = 0, cx = 0, cz = 0, R = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { A += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1]; cx += poly[i][0] / poly.length; cz += poly[i][1] / poly.length; }
     A = Math.abs(A) / 2; if (A < 3 * this.r * this.r + 10) return false; for (const [x, z] of poly) R = Math.max(R, Math.hypot(x - cx, z - cz));
     const inside = o => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (poly[i][1] > o.z !== poly[j][1] > o.z && o.x < (poly[j][0] - poly[i][0]) * (o.z - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c; return c; };
-    const got = this.grid.near(cx, cz, R, []).filter(o => !o.due && this.r >= this.needOf(Math.max(0, TYPES[o.t].tier - 1)) && inside(o)), far = o => Math.hypot(o.x - this.x, o.z - this.z); got.sort((a, b) => far(a) - far(b));
+    let got = this.grid.near(cx, cz, R, []).filter(o => !o.due && this.r >= this.needOf(Math.max(0, TYPES[o.t].tier - 1)) && inside(o));
+    // Whoever is still learning cannot miss: a loop drawn near the group counts as drawn around it.
+    if (this.coach) { const L = this.coach.filter(o => o.alive && !o.due), n = L.length || 1; if (Math.hypot(L.reduce((a, o) => a + o.x, 0) / n - cx, L.reduce((a, o) => a + o.z, 0) / n - cz) < R + 7) got = [...new Set([...got, ...L])]; }
+    const far = o => Math.hypot(o.x - this.x, o.z - this.z); got.sort((a, b) => far(a) - far(b));
     got.forEach((o, i) => { o.due = this.elapsed + .12 + .55 * i / got.length; this.queue.push(o); });
-    const back = got.length < 3 ? 0 : Math.min(LASSO.max, 1 + got.length * LASSO.ink); this.time += back;
-    this.lassos++; this.bestLasso = Math.max(this.bestLasso, got.length); this.ev.push({ e: 'lasso', poly, back, n: got.length, big: got.filter(o => TYPES[o.t].tier > this.cat).length, x: cx, z: cz, R });
+    const back = got.length < 3 ? got.length * .3 : Math.min(LASSO.max, 1 + got.length * LASSO.ink); this.time += back;
+    this.lassos++; this.bestLasso = Math.max(this.bestLasso, got.length); this.ev.push({ e: 'lasso', poly, back, got, n: got.length, big: got.filter(o => TYPES[o.t].tier > this.cat).length, x: cx, z: cz, R });
     if (this.call) { this.moon = true; const m = Math.round(EDITION.moon * this.st.money); this.money += m; this.ev.push({ e: 'moon', m, poly }); }
     return true;
+  }
+  // The nearest group ahead that is worth a loop, for whoever is still learning.
+  group(rad = 6) {
+    const can = this.grid.near(this.x, this.z - 14, 46, []).filter(o => { const T = TYPES[o.t]; return !o.due && this.r >= this.needOf(Math.max(0, T.tier - 1)) && T.rad < 2.5 && o.t !== 'fence' && o.t !== 'bush' && o.z < 0 && Math.abs(o.x) < MAP.w / 2 - 12; }); let best = null, top = 0;
+    for (const c of can) { const L = can.filter(o => Math.hypot(o.x - c.x, o.z - c.z) < rad), q = L.length / (12 + Math.hypot(c.x - this.x, c.z - this.z + 10)); if (L.length > 3 && q > top) { top = q; best = L; } } return best;
   }
   eat(o, T, times = 1) {
     o.alive = false; this.left--; this.grid.del(o);

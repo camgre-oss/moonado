@@ -9,7 +9,7 @@ const HERE = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname)
 const P = (CFG.platform || 'demo') === 'demo' ? (HERE ? 'demo' : 'none') : CFG.platform;
 // Ads between runs: never in the first 3, and 3 minutes apart where nobody else keeps count. The portals pace them themselves and ask games not to.
 const MIN_GAP = 180e3, FREE_RUNS = 3, OWN = P === 'demo' || P === 'adsense';
-let sdk = null, ready = false, blocker = false, busy = false, playing = false, lastAd = Date.now(), blockedUntil = 0, revived = 0, offer = null, hooks = { pause() {}, mute() {}, resume() {}, site() {} };
+let sdk = null, ready = false, blocker = false, busy = false, playing = false, lastAd = Date.now(), blockedUntil = 0, revived = 0, offer = null, hooks = { pause() {}, mute() {}, resume() {}, site() {}, late() {} };
 const script = (src, attrs = {}) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.async = true; for (const k in attrs) s.setAttribute(k, attrs[k]); s.onload = ok; s.onerror = no; document.head.append(s); });
 const limit = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 
@@ -45,11 +45,12 @@ export const Ads = {
   // The address as people type it, for the picture. Portals get none: theirs changes from country to country.
   get home() { const a = CFG.link === true ? location.origin + location.pathname : CFG.link || ''; return a.replace(/^https?:\/\/|\/$/g, ''); },
   // Address to share. Portals have their own way of leading friends back to the game.
-  async link(q) {
+  async link({ t, ...q }) {
+    if (OWN || P === 'none') q = { ...q, ...(t && { t }) }; // portals moderate what players write to each other: no town names there
     try { if (P === 'crazygames' && sdk) return await sdk.game.inviteLink(q); if (P === 'poki' && sdk) return await sdk.shareableURL(q); } catch {}
     const a = CFG.link === true ? location.origin + location.pathname : CFG.link || '', s = String(new URLSearchParams(q)); return a && a + (s && '?' + s);
   },
-  async param(k) { try { if (P === 'crazygames' && sdk) return await sdk.game.getInviteParam(k); if (P === 'poki' && sdk) return await sdk.getURLParam(k); } catch {} return new URLSearchParams(location.search).get(k); },
+  async param(k) { if (k === 't' && !OWN && P !== 'none') return null; try { if (P === 'crazygames' && sdk) return await sdk.game.getInviteParam(k); if (P === 'poki' && sdk) return await sdk.getURLParam(k); } catch {} return new URLSearchParams(location.search).get(k); },
 
   store: {
     get(k) { let v = null; try { if (P === 'crazygames' && sdk) v = sdk.data.getItem(k); } catch {} try { return v ?? localStorage.getItem(k); } catch { return v; } }, // (the save from the launch without SDK is still found)
@@ -61,13 +62,13 @@ function arm() {
   if (P !== 'adsense' || !ready || offer || busy) return; const o = { got: false, start() {}, done() {} };
   window.adBreak({ type: 'reward', name: 'reward', beforeReward(go) { o.go = go; offer = o; }, beforeAd: () => o.start(), afterAd() {}, adViewed() { o.got = true; }, adDismissed() {}, adBreakDone: () => o.done(o.got) });
 }
-// One request at a time. Gives up after 12 s if no ad has started and after 3 minutes whatever happens, so a lost answer never freezes the game.
+// One request at a time. Gives up after 12 s if no ad has started (20 s if the player asked for it) and after 3 minutes whatever happens, so a lost answer never freezes the game.
 function show(type) {
   if (busy || (P !== 'demo' && !sdk) || (P === 'adsense' && !ready)) return Promise.resolve(false); busy = true; hooks.pause();
   return new Promise(ok => {
-    let seen = false, settled = false, w = 0; const wait = ms => { clearTimeout(w); w = setTimeout(end, ms, false); };
-    function end(v) { clearTimeout(w); if (seen || !settled) hooks.resume(); busy = false; if (!settled) { settled = true; ok(!!v); } }
-    const started = () => { if (seen) return; seen = true; lastAd = Date.now(); if (settled) hooks.pause(); hooks.mute(); wait(180e3); }, no = e => { console.warn(e); end(false); }; wait(12e3);
+    let seen = false, settled = false, late = false, w = 0; const wait = ms => { clearTimeout(w); w = setTimeout(() => { late = type === 'rewarded'; end(false); }, ms); };
+    function end(v) { clearTimeout(w); if (seen || !settled) hooks.resume(); busy = false; if (!settled) { settled = true; ok(!!v); } else if (v && late) { late = false; hooks.late(); } }
+    const started = () => { if (seen) return; seen = true; lastAd = Date.now(); if (settled) hooks.pause(); hooks.mute(); wait(180e3); }, no = e => { console.warn(e); end(false); }; wait(type === 'rewarded' ? 20e3 : 12e3);
     try {
       if (P === 'demo') { started(); demo(type).then(end); }
       if (P === 'crazygames') sdk.ad.requestAd(type, { adStarted: started, adFinished: () => end(true), adError: () => end(false) })?.catch?.(no);
