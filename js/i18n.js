@@ -2,7 +2,7 @@
 // {town} is Moo until the player writes the name of their own.
 const L = {
 en: {
-  paper: 'The {town} Daily', price: '10 cents, or one egg', forecast: 'Weather: sunny', tagline: 'Lasso the Moon.',
+  paper: 'The {town} Windbag', price: '10 cents, or one egg', forecast: 'Weather: sunny', tagline: 'Lasso the Moon.',
   play: 'Play', start: 'drag. the scribble is you', startK: 'drag, or use the arrow keys', daily: 'Today’s puzzle', dailySub: 'Same for everyone', prize: 'Prize: {m}', prizeWon: 'Puzzle prize: {m}. Days in a row: {n}.', album: 'Lost and found', shop: 'Classifieds', sound: 'Sound', privacy: 'Privacy', back: 'Close', lang: 'Language',
   damages: 'Damages', secs: '+{n} s', now: '{n}!', beat: 'Beat {n}', beaten: 'Dare met, and then some.', dare: 'Someone did {n} in damages here. Do worse.', go: 'move to carry on', adLoad: 'Fetching the ad…', gust: 'Tantrum',
   lassoIt: 'lasso it!', notYet: 'not yet', guide: 'draw a loop around them', guideOk: 'that’s it!', lasso: ['in one go!', 'what a loop!', 'the whole lot!'], miss: 'nothing in there', gold: 'Prize cow!', call: 'Now the Moon!', callSub: 'draw one big loop', fresh: 'new',
@@ -37,7 +37,7 @@ en: {
   brief: ['Correction: where yesterday’s paper said “barn”, please read “field”.', 'Crossword cancelled. The downs went up.', 'Local man finds his car. It is on the church.', 'For sale: kite. One owner. One flight.', 'Daisy the cow found safe on a roof. Asks for privacy.', 'Yesterday we reported that nothing ever happens in {town}. We regret the error.', 'Lost: one hat. Found: eleven hats, none of them his.', 'Bowling final called off. All the pins were already down.', 'The kite festival was a success. The kites are expected back on Tuesday.', 'The town clock is right again. It is now in another time zone.'],
 },
 es: {
-  paper: 'Diario de {town}', price: '10 céntimos, o un huevo', forecast: 'El tiempo: sol', tagline: 'Échale el lazo a la Luna.',
+  paper: 'El Soplo de {town}', price: '10 céntimos, o un huevo', forecast: 'El tiempo: sol', tagline: 'Échale el lazo a la Luna.',
   play: 'Jugar', start: 'arrastra: el garabato eres tú', startK: 'arrastra o usa las flechas', daily: 'Pasatiempo de hoy', dailySub: 'Igual para todos', prize: 'Premio: {m}', prizeWon: 'Premio del pasatiempo: {m}. Días seguidos: {n}.', album: 'Objetos perdidos', shop: 'Clasificados', sound: 'Sonido', privacy: 'Privacidad', back: 'Cerrar', lang: 'Idioma',
   damages: 'Daños', secs: '+{n} s', now: '¡{n}!', beat: 'Supera {n}', beaten: 'Reto superado. Y el pueblo, también.', dare: 'Alguien causó aquí daños por {n}. Tú puedes hacerlo peor.', go: 'muévete para seguir', adLoad: 'Buscando el anuncio…', gust: 'Rabieta',
   lassoIt: '¡échale el lazo!', notYet: 'todavía no', guide: 'dibuja un lazo alrededor', guideOk: '¡eso es!', lasso: ['¡de un trazo!', '¡menudo lazo!', '¡todo al saco!'], miss: 'ahí no había nada', gold: '¡La vaca premiada!', call: '¡Ahora, la Luna!', callSub: 'haz un lazo bien grande', fresh: 'nuevo',
@@ -72,7 +72,7 @@ es: {
   brief: ['Fe de erratas: donde ayer decía «granero», léase «hueco».', 'Se suspende el crucigrama: han volado las verticales.', 'Un vecino encuentra por fin su coche. Está en el campanario.', 'Se vende cometa. Un dueño. Un vuelo.', 'La vaca Paquita, sana y salva en una azotea. Pide intimidad.', 'Ayer publicamos que en {town} nunca pasa nada. Lo sentimos.', 'Se ha perdido un sombrero. Han aparecido once, y ninguno es el suyo.', 'Se aplaza la final de bolos: ya estaban todos en el suelo.', 'El concurso de peinados queda desierto. El pueblo, también.', 'Se alquila habitación sin techo. Muy ventilada.'],
 },
 pt: {
-  paper: 'Diário de {town}', price: '10 centavos, ou um ovo', forecast: 'O tempo: sol', tagline: 'Lace a Lua.',
+  paper: 'O Sopro de {town}', price: '10 centavos, ou um ovo', forecast: 'O tempo: sol', tagline: 'Lace a Lua.',
   play: 'Jogar', start: 'arraste: o rabisco é você', startK: 'arraste ou use as setas', daily: 'Passatempo de hoje', dailySub: 'Igual para todos', prize: 'Prêmio: {m}', prizeWon: 'Prêmio do passatempo: {m}. Dias seguidos: {n}.', album: 'Achados e perdidos', shop: 'Classificados', sound: 'Som', privacy: 'Privacidade', back: 'Fechar', lang: 'Idioma',
   damages: 'Prejuízo', secs: '+{n} s', now: '{n}!', beat: 'Supere {n}', beaten: 'Desafio superado. A cidade também.', dare: 'Alguém causou {n} de prejuízo aqui. Faça pior.', go: 'mova-se para continuar', adLoad: 'Carregando o anúncio…', gust: 'Chilique',
   lassoIt: 'laça!', notYet: 'ainda não', guide: 'faça um laço em volta delas', guideOk: 'é isso aí!', lasso: ['de uma vez só!', 'que laço!', 'levou tudo!'], miss: 'não tinha nada aí', gold: 'A vaca premiada!', call: 'Agora, a Lua!', callSub: 'faça um laço bem grande', fresh: 'novo',
