@@ -14,7 +14,7 @@ let uid = 0;
 function draw(el) {
   const w = el.offsetWidth, h = el.offsetHeight; if (!w || !h || el._w === w && el._h === h) return; el._w = w; el._h = h; el._svg?.remove();
   const s = el._svg = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', `0 0 ${w} ${h}`); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', el.dataset.pen ? 'pen ' + el.dataset.pen : 'cut');
-  if (el.dataset.pen) { const k = PEN[el.dataset.pen]; s.innerHTML = [0, 1, 2].map(() => `<path d="${k(w, h)}"/>`).join(''); }
+  if (el.dataset.pen) { const k = PEN[el.dataset.pen]; s.innerHTML = [0, 1, 2].map(() => `<path d="${k(w, h)}"/>`).join('') + (el.dataset.pen === 'fill' ? `<path class="core" d="M${f(h * .1 + 5)} ${f(8 + J(2))}L${f(w - 6)} ${f(6 + J(2))}L${f(w - h * .1 - 5)} ${f(h - 8 + J(2))}L6 ${f(h - 6 + J(2))}Z"/>` : ''); }
   else { const d = cut(w, h), id = 'h' + uid++; s.innerHTML = `<defs><pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.4" height="5"/></pattern></defs><path class="sh" fill="url(#${id})" d="${d}" transform="translate(6 7)"/><path class="pa" d="${d}"/>`; }
   el.prepend(s);
 }

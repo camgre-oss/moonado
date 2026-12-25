@@ -15,13 +15,14 @@ async function visit(name, path, save, run) {
 }
 const parts = [
   ['a run, the ink ad, the shop, sharing, coming back', '', null, async g => {
-    const { p, js } = g; await p.mouse.move(210, 300); await p.mouse.down(); await p.mouse.move(210, 240, { steps: 4 }); await g.st('run'); await g.wait(700); assert(await js(() => __game.sim.z < 1.5), 'dragging moves the storm'); await p.mouse.up();
-    await g.end(700); await g.st('offer'); assert.equal((await g.save()).bank, 700, 'the money is safe while the offer is open'); await g.tap('extYes'); await g.st('ready'); assert(await js(() => __game.sim.time >= 15), '15 more seconds'); await g.wait(600); assert(await js(() => __game.sim.time >= 15), 'they do not run before you move');
+    const { p, js } = g; await p.click('#play'); await g.st('run'); await g.wait(500); assert(await js(() => __game.sim.z < 1.7), 'the button sets the storm off on its own'); await g.end(700); await g.st('news'); assert.equal((await g.save()).bank, 1050, 'pocket money plus damages, and no ad offer before the first page');
+    await g.tap('again'); await g.st('ready'); await p.mouse.move(210, 300); await p.mouse.down(); await p.mouse.move(210, 240, { steps: 4 }); await g.st('run'); await g.wait(700); assert(await js(() => __game.sim.z < 1.5), 'dragging moves the storm'); await p.mouse.up();
+    await g.end(700); await g.st('offer'); assert.equal((await g.save()).bank, 1750, 'the money is safe while the offer is open'); await g.tap('extYes'); await g.st('ready'); assert(await js(() => __game.sim.time >= 15), '15 more seconds'); await g.wait(600); assert(await js(() => __game.sim.time >= 15), 'they do not run before you move');
     await g.go(); await g.end(900); await g.st('news'); assert(await js(() => { const c = document.getElementById('photo'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 3; i < d.length; i += 4004) k += d[i] === 255; return k > 500; }), 'there is a photo');
-    let bank = (await g.save()).bank; assert.equal(bank, 900); await g.tap('x2'); await g.st('news'); assert.equal((await g.save()).bank, 1800, 'doubled'); assert(await js(() => document.getElementById('x2').hidden), 'only once');
-    await p.click('[data-u=time]'); assert.equal((await g.save()).lv.time, 1); assert.equal((await g.save()).bank, 1500);
+    assert.equal((await g.save()).bank, 1950); await g.tap('x2'); await g.st('news'); assert.equal((await g.save()).bank, 2850, 'doubled'); assert(await js(() => document.getElementById('x2').hidden), 'only once');
+    await p.click('[data-u=time]'); assert.equal((await g.save()).lv.time, 1); assert.equal((await g.save()).bank, 2550);
     await g.tap('bShare'); await g.wait(200); assert(await js(() => document.getElementById('shareImg').src.length > 5e4), 'a clipping'); await p.click('#shareBox .close'); await g.tap('again'); await g.st('ready'); assert.equal(await js(() => __game.sim.st.time), 33, 'the refill counts');
-    await g.go(); await g.end(50); await g.st('offer'); await g.tap('extNo'); await g.st('news'); await p.reload(); await B.ready(p); const s = await g.save(); assert.equal(s.runs, 2); assert.equal(s.lv.time, 1, 'progress survives a reload');
+    await g.go(); await g.end(50); await g.st('offer'); await g.tap('extNo'); await g.st('news'); await p.reload(); await B.ready(p); const s = await g.save(); assert.equal(s.runs, 3); assert.equal(s.lv.time, 1, 'progress survives a reload');
     await g.tap('bAlbum'); await g.wait(500); assert.equal(await js(() => document.querySelectorAll('#cards article').length), 31); const code = await js(() => document.getElementById('code').value); assert.equal(JSON.parse(Buffer.from(code, 'base64').toString()).lv.time, 1, 'the moving code holds the save');
   }],
   ['the Moon and the next edition', '', { bank: 5000, runs: 7, loops: 3, lv: { time: 4, gust: 1 }, best: 20 }, async g => {

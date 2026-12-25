@@ -2,7 +2,7 @@
 const L = {
 en: {
   paper: 'Moo County Daily', price: '10 cents, or one egg', forecast: 'Weather: sunny', tagline: 'Lasso the Moon.',
-  start: 'drag. the scribble is you', startK: 'drag, or use the arrow keys', daily: 'Today’s puzzle', dailySub: 'Same town for everybody', album: 'Lost and found', shop: 'Classifieds', sound: 'Sound', privacy: 'Privacy', back: 'Close', lang: 'Language',
+  play: 'Play', start: 'drag. the scribble is you', startK: 'drag, or use the arrow keys', daily: 'Today’s puzzle', dailySub: 'Same for everyone', prize: 'Prize: {m}', prizeWon: 'Puzzle prize: {m}. Days in a row: {n}.', album: 'Lost and found', shop: 'Classifieds', sound: 'Sound', privacy: 'Privacy', back: 'Close', lang: 'Language',
   damages: 'Damages', secs: '+{n} s', now: '{n}!', beat: 'Beat {n}', beaten: 'Dare met, and then some.', dare: 'Someone did {n} in damages here. Do worse.', go: 'move to go on', adLoad: 'Fetching the ad…', gust: 'Tantrum',
   lassoIt: 'lasso it!', notYet: 'not yet', guide: 'draw a loop around them', guideOk: 'that’s it!', lasso: ['in one go!', 'what a loop!', 'the whole lot!'], miss: 'nothing in there', gold: 'Prize cow!', call: 'Now the Moon!', callSub: 'draw one big loop', fresh: 'new',
   extTitle: 'You’re out of ink', extGoal: 'You were {p}% there. Next up: {n}.', theMoon: 'the Moon', extCoupon: 'Good for one refill', extSub: '15 more seconds of ink', extBtn: 'Watch an ad', extNo: 'Leave it there',
@@ -36,7 +36,7 @@ en: {
 },
 es: {
   paper: 'Diario de Moo', price: '10 céntimos, o un huevo', forecast: 'El tiempo: sol', tagline: 'Échale el lazo a la Luna.',
-  start: 'arrastra: el garabato eres tú', startK: 'arrastra o usa las flechas', daily: 'Pasatiempo de hoy', dailySub: 'El mismo pueblo para todos', album: 'Objetos perdidos', shop: 'Anuncios por palabras', sound: 'Sonido', privacy: 'Privacidad', back: 'Cerrar', lang: 'Idioma',
+  play: 'Jugar', start: 'arrastra: el garabato eres tú', startK: 'arrastra o usa las flechas', daily: 'Pasatiempo de hoy', dailySub: 'Igual para todos', prize: 'Premio: {m}', prizeWon: 'Premio del pasatiempo: {m}. Días seguidos: {n}.', album: 'Objetos perdidos', shop: 'Anuncios por palabras', sound: 'Sonido', privacy: 'Privacidad', back: 'Cerrar', lang: 'Idioma',
   damages: 'Daños', secs: '+{n} s', now: '¡{n}!', beat: 'Supera {n}', beaten: 'Reto superado. Y el pueblo, también.', dare: 'Alguien causó aquí {n} en daños. Hazlo peor.', go: 'muévete para seguir', adLoad: 'Buscando el anuncio…', gust: 'Rabieta',
   lassoIt: '¡échale el lazo!', notYet: 'todavía no', guide: 'rodéalas con el trazo', guideOk: '¡eso es!', lasso: ['¡de un trazo!', '¡menudo lazo!', '¡con todo!'], miss: 'ahí no había nada', gold: '¡La vaca premiada!', call: '¡Ahora, la Luna!', callSub: 'haz un lazo bien grande', fresh: 'nuevo',
   extTitle: 'Se acabó la tinta', extGoal: 'Ibas por el {p}%. Lo siguiente: {n}.', theMoon: 'la Luna', extCoupon: 'Vale por un recambio', extSub: '15 segundos más de tinta', extBtn: 'Ver un anuncio', extNo: 'Dejarlo aquí',
@@ -70,7 +70,7 @@ es: {
 },
 pt: {
   paper: 'Diário de Moo', price: '10 centavos, ou um ovo', forecast: 'O tempo: sol', tagline: 'Laça a Lua.',
-  start: 'arraste: o rabisco é você', startK: 'arraste ou use as setas', daily: 'Passatempo de hoje', dailySub: 'A mesma cidade para todos', album: 'Achados e perdidos', shop: 'Classificados', sound: 'Som', privacy: 'Privacidade', back: 'Fechar', lang: 'Idioma',
+  play: 'Jogar', start: 'arraste: o rabisco é você', startK: 'arraste ou use as setas', daily: 'Passatempo de hoje', dailySub: 'Igual para todos', prize: 'Prêmio: {m}', prizeWon: 'Prêmio do passatempo: {m}. Dias seguidos: {n}.', album: 'Achados e perdidos', shop: 'Classificados', sound: 'Som', privacy: 'Privacidade', back: 'Fechar', lang: 'Idioma',
   damages: 'Prejuízo', secs: '+{n} s', now: '{n}!', beat: 'Supere {n}', beaten: 'Desafio superado. A cidade também.', dare: 'Alguém causou {n} de prejuízo aqui. Faça pior.', go: 'mova-se para continuar', adLoad: 'Procurando o anúncio…', gust: 'Chilique',
   lassoIt: 'laça!', notYet: 'ainda não', guide: 'dê uma volta em torno delas', guideOk: 'é isso aí!', lasso: ['de uma vez só!', 'que laço!', 'levou tudo!'], miss: 'não tinha nada aí', gold: 'A vaca premiada!', call: 'Agora, a Lua!', callSub: 'faça um laço bem grande', fresh: 'novo',
   extTitle: 'Acabou a tinta', extGoal: 'Você estava em {p}%. A seguir: {n}.', theMoon: 'a Lua', extCoupon: 'Vale uma carga nova', extSub: 'Mais 15 segundos de tinta', extBtn: 'Ver um anúncio', extNo: 'Deixar assim',

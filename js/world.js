@@ -77,7 +77,7 @@ export class World {
   }
 
   load(sim, repaint) {
-    if (repaint) this.paint(sim); this.sim = sim; this.orbiters.length = 0; this.mayorAt = null; this.wob.clear(); this.tall = sim.objs.filter(o => (o.top = this.geo[o.t].boundingBox.max.y) > 9);
+    if (repaint) this.paint(sim); this.sim = sim; this.orbiters.length = 0; this.mayorAt = null; this.wob.clear(); this.tall = sim.objs.filter(o => (o.top = this.geo[o.t].boundingBox.max.y) > 5.5);
     const by = Object.fromEntries(TYPE_IDS.map(t => [t, []])); this.ufo = null; for (const o of sim.objs) { by[o.t].push(o); if (o.t === 'ufo') this.ufo = o; }
     for (const t of TYPE_IDS) {
       const list = by[t]; let m = this.meshes[t]; if (!m || m.cap < list.length) m = this.addMesh(t, Math.max(4, Math.ceil(list.length * 1.25)));

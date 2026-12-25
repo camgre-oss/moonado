@@ -55,6 +55,10 @@ export const UPGRADES = {
 export const UPGRADE_IDS = Object.keys(UPGRADES);
 // Every Moon brings a new edition: a new town, a new shop, and ten times the money at ten times the prices, so what you saved is a head start and no more.
 export const EDITION = { inflation: 10, grow: 1.1, moon: 20000 };
+// What a new player finds in their pocket, so that the first shop always has something they can afford.
+export const START = 350;
+// The daily puzzle pays a prize that grows with the days in a row and with your best run.
+export const prize = (days, best) => Math.round(Math.max(400, best / 4) * Math.min(4, (days + 1) / 2) / 10) * 10;
 export const maxLevel = id => UPGRADES[id].max;
 export const costOf = (id, lvl, moons = 0) => Math.round(UPGRADES[id].base * UPGRADES[id].mul ** lvl / 10) * 10 * EDITION.inflation ** moons;
 

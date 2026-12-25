@@ -1,5 +1,5 @@
 import * as T from './vendor/three.js';
-import { SKINS, TYPES, TYPE_IDS, UPGRADE_IDS, DAILY_LEVELS, costOf, maxLevel, statsOf } from './data.js';
+import { SKINS, TYPES, TYPE_IDS, UPGRADE_IDS, DAILY_LEVELS, START, costOf, maxLevel, prize, statsOf } from './data.js';
 import { Sim } from './sim.js';
 import { World } from './world.js';
 import { Tornado, funnelH } from './tornado.js';
@@ -19,17 +19,19 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), pick = l => l[Ma
 
 // ---------- save ----------
 const KEY = 'moonado1';
-const S = { lv: {}, bank: 0, moons: 0, runs: 0, storms: 0, best: 0, coll: {}, skin: 'dust', lang: null, sound: true, daily: { day: 0, best: 0, streak: 0, top: 0 }, loops: 0 };
+const S = { lv: {}, bank: START, moons: 0, runs: 0, storms: 0, best: 0, coll: {}, skin: 'dust', lang: null, sound: true, daily: { day: 0, best: 0, streak: 0, top: 0 }, loops: 0 };
 const int = v => Math.min(1e60, Math.max(0, Math.floor(+v) || 0)), ints = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).map(([k, v]) => [k, int(v)]));
 // A damaged save never keeps the game from starting.
 function load(raw) {
-  let s; try { s = JSON.parse(raw || '{}') || {}; } catch { s = {}; } for (const k of ['bank', 'moons', 'runs', 'storms', 'best', 'loops']) S[k] = int(s[k]);
+  let s; try { s = JSON.parse(raw || '{}') || {}; } catch { s = {}; } for (const k of ['bank', 'moons', 'runs', 'storms', 'best', 'loops']) S[k] = int(s[k]); if (!raw) S.bank = START;
   S.lv = ints(s.lv); S.coll = ints(s.coll); S.daily = { day: 0, best: 0, streak: 0, top: 0, ...ints(s.daily) }; S.skin = SKINS[s.skin] ? s.skin : 'dust'; S.lang = LANGS[s.lang] ? s.lang : null; S.sound = s.sound !== false;
 }
 const save = () => Ads.store.set(KEY, JSON.stringify(S));
 // Asked every time, not once: people leave the tab open overnight. id: 20261225 · n: number of the puzzle
 const EPOCH = Date.UTC(2026, 11, 23), dayAt = n => { const d = new Date(EPOCH + n * 864e5); return { n, id: d.getUTCFullYear() * 1e4 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate() }; };
 const today = () => { const d = new Date(); return dayAt(Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - EPOCH) / 864e5)); };
+// Days in a row if this puzzle is played.
+const inRow = day => S.daily.day === dayAt(day.n - 1).id ? S.daily.streak + 1 : 1;
 let dare = null; // { n: puzzle, money } from the link a friend sent
 async function readDare() { const n = +await Ads.param('d'), c = int(await Ads.param('c')); if (Number.isInteger(n) && n > 0 && n <= today().n + 1 && c) dare = { n, money: Math.min(c, 1e7) }; }
 
@@ -48,27 +50,27 @@ addEventListener('resize', resize);
 // ready (waiting for the first drag) · run · offer (more ink?) · wait · cine (the Moon) · poster · out · news
 let state = 'boot', sim, run, last, town = null, edition = -1, front = false;
 let time = 0, power = 0, shake = 0, slow = 0, paused = false, still = 0, offerT = 0, shotT = 0, wantSnap = false, trail = [0, 0, 0], guide = null, hintT = 0, sayT = 0, newT = 0, camD = 40, noteT = 0, since = 0, spaceAt = 0, tk = 1, ready = true;
-const input = { x: 0, z: 0, id: null, ox: 0, oy: 0, jx: 0, jz: 0, keys: new Set() };
+const input = { x: 0, z: 0, id: null, ox: 0, oy: 0, jx: 0, jz: 0, keys: new Set(), auto: false }; // auto: started with a tap, drifts on until steered
 
 function pens() {
   const p = SKINS[S.skin], night = edition === 3, ink4 = night ? p.fourN : p.four; U.uPen.value.copy(rgb(p.pen[night ? 1 : 0])); U.uPen2.value.copy(U.uPen.value); U.uFour.value = ink4 ? 1 : 0;
   if (ink4) ['uPenB', 'uPenC', 'uPenD'].forEach((u, i) => U[u].value.copy(rgb(ink4[i]))); document.documentElement.style.setProperty('--pen', p.pen[night ? 1 : 0]);
 }
-function dress(i) { if (edition === i) return; edition = i; const e = world.palette(i), st = document.documentElement.style; for (const k in e) st.setProperty('--' + k, e[k]); document.documentElement.dataset.ed = i; document.querySelector('meta[name=theme-color]').content = e.paper; pens(); engr.clear(); }
+function dress(i) { if (edition === i) return; edition = i; const e = world.palette(i), st = document.documentElement.style; for (const k in e) st.setProperty('--' + k, e[k]); st.setProperty('--on', i === 3 ? '#120e1a' : e.white); document.documentElement.dataset.ed = i; document.querySelector('meta[name=theme-color]').content = e.paper; pens(); engr.clear(); }
 
 function newRun(daily = false, cover = false) {
   if (cover && dare) daily = true; const now = today(), day = daily && dare ? dayAt(dare.n) : now, moons = daily ? 0 : S.moons, seed = daily ? day.id : S.moons + 1; run = { daily, day, ranked: day.id === now.id, paid: 0, extended: false, doubled: false, shot: 0 }; front = cover; since = performance.now();
   sim = new Sim({ town: seed, run: daily ? day.id : S.runs + 1, stats: statsOf(daily ? DAILY_LEVELS : S.lv, moons), moons });
   dress((daily ? day.id : S.moons) % 4); world.load(sim, town !== seed); town = seed; ink.clear(); rope.clear(); U.uDryInk.value = 0; trail = [sim.x, sim.z, time]; tor.out = 0; guide = null; note(); $('pops').textContent = '';
-  state = 'ready'; still = 0; cine = null; input.jx = input.jz = 0; setHeat(0); for (const id of ['news', 'extend', 'poster', 'gust', 'target']) show(id, false); show('title', cover); show('corner', cover); show('hud', !cover); if (cover) tk = 1; horn(cover ? HOME : $('mute'));
+  state = 'ready'; still = 0; cine = null; input.jx = input.jz = 0; input.auto = false; setHeat(0); for (const id of ['news', 'extend', 'poster', 'gust', 'target']) show(id, false); show('title', cover); show('corner', cover); show('hud', !cover); if (cover) tk = 1; horn(cover ? HOME : $('mute'));
   const goal = daily && dare, D = S.daily; show('target', !!goal); if (goal) put($('target'), t('beat', { n: money(dare.money) })); list(); hud();
-  if (cover) { put($('startTxt'), t(TOUCH ? 'start' : 'startK')); put($('tag'), goal ? t('dare', { n: money(dare.money) }) : t('tagline')); put($('dailySub'), D.day === now.id ? `${t('best')}: ${money(D.best)}` : D.streak && D.day === dayAt(now.n - 1).id ? `${t('streak')}: ${D.streak}` : t('dailySub')); put($('albumSub'), `${Object.keys(S.coll).length} / ${TYPE_IDS.length}`); put($('upSub'), `${t('purse')}: ${money(S.bank)}`); show('bUp', S.runs > 0); }
+  if (cover) { put($('startTxt'), t(TOUCH ? 'start' : 'startK')); put($('tag'), goal ? t('dare', { n: money(dare.money) }) : t('tagline')); put($('dailySub'), D.day === now.id ? `${t('best')}: ${money(D.best)}` : S.runs ? t('prize', { m: money(prize(inRow(now), S.best)) }) : t('dailySub')); put($('albumSub'), `${Object.keys(S.coll).length} / ${TYPE_IDS.length}`); put($('upSub'), `${t('purse')}: ${money(S.bank)}`); show('bUp', S.runs > 0); }
   else { if (daily) shout(t('daily')); note(t(TOUCH ? 'start' : 'startK')); }
 }
 // The mute button is always at hand: beside the ink while playing, at the top of the page afterwards.
 const horn = to => { if ($('bSound').parentElement !== to) to === HOME ? to.prepend($('bSound')) : to.append($('bSound')); }, HOME = $('corner'), MAST = document.querySelector('#page .mast');
 function begin() {
-  state = 'run'; front = false; show('title', false); show('corner', false); show('hud'); horn($('mute')); show('gust', sim.st.gust > 0); shout(''); note(); Ads.gameplay(true); initAudio();
+  state = 'run'; front = false; show('title', false); show('corner', false); show('hud'); horn($('mute')); show('gust', sim.st.gust > 0); shout(''); note(input.auto ? t(TOUCH ? 'start' : 'startK') : ''); Ads.gameplay(true); initAudio();
   // First time: a dashed loop around the nearest hens shows what the pen is for.
   if (sim.call) return moonGuide(); if (S.loops < 1) { const L = sim.objs.filter(o => o.t === 'chicken' && Math.hypot(o.x - 12, o.z + 29) < 9); if (L.length > 3) guide = { L, R: 8, t: 0 }; }
 }
@@ -107,9 +109,12 @@ const plus = n => { const e = $('clock'); e.classList.remove('plus'); void e.off
 // The picture for the front page and the clipping: the press photographer has a camera of their own, so storm and Moon are always in the frame.
 const photo = $('photo').getContext('2d'), press = new T.PerspectiveCamera(46, 1.5, .5, 4200);
 function snap() {
+  const dry = tor.u.uOut.value; tor.u.uOut.value = 0; // the picture was taken moments before: the pen still had ink
   const r = sim.r, D = 19 + r * 7.2, m = world.moon.mesh, was = [m.position.clone(), m.scale.x, m.quaternion.clone()], fog = U.uFog.value.clone(); press.position.set(sim.x * .97 + D * .16, D * .36, sim.z + D * .93); look.set(press.position.x, press.position.y - 9, press.position.z - 100); press.lookAt(look); press.updateMatrixWorld();
-  if (!cine) { dir.set(.6, .5, .5).unproject(press).sub(press.position).normalize(); m.position.copy(press.position).addScaledVector(dir, 1500); m.scale.setScalar(1500 * (.1 + sim.cat * .008)); } m.quaternion.copy(press.quaternion); U.uFog.value.set(D * 1.7, D * 2 + 560);
-  world.arrange(press, sim.x, sim.z, r, 220 / (2 * Math.tan(23 * Math.PI / 180)), 0); photo.putImageData(printOff(renderer, scene, press, 960, 640, 2.9, 4.4, 46), 0, 0); world.sortT = 0; m.position.copy(was[0]); m.scale.setScalar(was[1]); m.quaternion.copy(was[2]); U.uFog.value.copy(fog); run.photo = true;
+  // The picture of the Moon is taken from where the player stands, with her and the storm in the frame.
+  if (cine) { goal.set(sim.x, tor.h * .72, sim.z).sub(cam.position).normalize(); at.copy(m.position).sub(cam.position).normalize(); look.copy(goal).add(at).normalize().multiplyScalar(100).add(cam.position); press.position.copy(cam.position); press.lookAt(look); press.updateMatrixWorld(); }
+  else { dir.set(.6, .5, .5).unproject(press).sub(press.position).normalize(); m.position.copy(press.position).addScaledVector(dir, 1500); m.scale.setScalar(1500 * (.1 + sim.cat * .008)); } m.quaternion.copy(press.quaternion); U.uFog.value.set(D * 1.7, D * 2 + 560);
+  world.arrange(press, sim.x, sim.z, r, 220 / (2 * Math.tan(23 * Math.PI / 180)), 0); photo.putImageData(printOff(renderer, scene, press, 960, 640, 2.9, 4.4, 46), 0, 0); world.sortT = 0; tor.u.uOut.value = dry; m.position.copy(was[0]); m.scale.setScalar(was[1]); m.quaternion.copy(was[2]); U.uFog.value.copy(fog); run.photo = true;
 }
 
 // ---------- what happens in the simulation ----------
@@ -157,7 +162,7 @@ function guiding(dt) {
 // ---------- end of a run ----------
 function ending() {
   Ads.gameplay(false); note(); guide = null; if (!run.shot) wantSnap = true; SFX.dry(); settle();
-  if (!run.extended && sim.count > 8 && Ads.revive(S.runs, sim.progress)) { state = 'offer'; offerT = 8; since = performance.now(); $('extGoal').textContent = t('extGoal', { p: Math.round(sim.progress * 100), n: nextUp() }); show('extend'); $('extYes').focus({ preventScroll: true }); } else finish();
+  if (!run.extended && S.runs > 1 && sim.count > 8 && Ads.revive(S.runs, sim.progress)) { state = 'offer'; offerT = 8; since = performance.now(); $('extGoal').textContent = t('extGoal', { p: Math.round(sim.progress * 100), n: nextUp() }); show('extend'); $('extYes').focus({ preventScroll: true }); } else finish();
 }
 // The new ink does not start running until the player moves.
 async function extend() {
@@ -168,7 +173,7 @@ async function extend() {
 function settle() {
   if (!run || !sim.count) return; const { daily, day, ranked } = run, d = S.daily;
   if (!run.counted) {
-    run.counted = true; S.runs++; if (!daily) S.storms++; else if (ranked && d.day !== day.id) { d.streak = d.day === dayAt(day.n - 1).id ? d.streak + 1 : 1; d.top = Math.max(d.top, d.streak); d.day = day.id; d.best = 0; }
+    run.counted = true; S.runs++; if (!daily) S.storms++; else if (ranked && d.day !== day.id) { d.streak = inRow(day); S.bank += run.prize = prize(d.streak, S.best); d.top = Math.max(d.top, d.streak); d.day = day.id; d.best = 0; }
     run.old = !daily ? S.best : ranked ? d.best : 0;
   }
   S.bank += sim.money - run.paid; run.paid = sim.money; if (!daily) S.best = Math.max(S.best, sim.money); else if (ranked) d.best = Math.max(d.best, sim.money);
@@ -182,7 +187,7 @@ function headline() {
 }
 function finish() {
   state = 'out'; show('extend', false); show('gust', false); show('stick', false); setHeat(0); settle(); const { daily, day } = run, line = headline(), rec = run.old > 0 && sim.money > run.old;
-  last = { money: sim.money, cat: sim.moon ? 6 : sim.cat, eaten: { ...sim.eaten }, count: sim.count, lasso: sim.bestLasso, path: sim.path, daily, day, rec, line, top: run.top, deck: daily && dare && sim.money > dare.money ? t('beaten') : pick(t('deck')), brief: pick(t('brief')) };
+  last = { money: sim.money, cat: sim.moon ? 6 : sim.cat, prog: Math.min(99, Math.round(sim.progress * 100)), eaten: { ...sim.eaten }, count: sim.count, lasso: sim.bestLasso, path: sim.path, daily, day, rec, line, top: run.top, deck: daily && dare && sim.money > dare.money ? t('beaten') : run.prize ? t('prizeWon', { m: money(run.prize), n: S.daily.streak }) : pick(t('deck')), brief: pick(t('brief')) };
   setTimeout(results, sim.moon ? 0 : 1000);
 }
 function results(only = false) {
@@ -195,8 +200,14 @@ function map(c, P, w = 5) {
 }
 function stats() {
   const rows = [[last.daily ? t('dailyDone', { n: last.day.n }) : t('damages'), money(last.money * (run.doubled ? 2 : 1))], [t('things'), num(last.count)], [t('bigLasso'), '×' + last.lasso], last.daily ? [t('streak'), S.daily.streak] : last.rec ? [t('record'), money(S.best)] : [t('best'), money(S.best)]], el = $('stats'); el.textContent = '';
+  road($('road'));
   rows.forEach(([a, b], i) => { const d = document.createElement('div'), x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = a; y.textContent = b; if (i === 3 && last.rec) d.className = 'rec'; d.append(x, y); el.append(d); });
   show('x2box', last.money > 0 && (run.doubled || Ads.rewardedReady)); show('x2', !run.doubled); put($('x2sub'), t(run.doubled ? 'x2done' : 'x2Sub')); put($('x2t'), t('x2', { n: money(last.money) })); $('x2box').classList.toggle('used', run.doubled);
+}
+// From the hen to the Moon: how far this run got, and how close the next thing was.
+function road(el) {
+  el.textContent = ''; [...REP, 'moon'].forEach((id, i) => { const li = document.createElement('li'), im = new Image(), on = i <= last.cat, q = i === last.cat + 1; im.alt = on ? cap(nameOf(id === 'moon' ? 'chicken' : id, 1)) : ''; if (id === 'moon') im.alt = on ? t('moon') : ''; im.src = id === 'moon' ? engr.moon(on ? 1 : 0, 40, 120) : engr.icon(id, on ? 1 : 0, 40, 120); li.append(im); if (on) li.className = 'on'; if (q) { li.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 40 40" aria-hidden="true"><path pathLength="100" style="stroke-dashoffset:${100 - last.prog}" d="${ring(40, 40, 1.06, 2, 2)}"/></svg>`); } el.append(li); });
+  const p = document.createElement('li'); p.className = 'pc'; p.textContent = last.cat < 6 ? last.prog + '%' : ''; el.append(p);
 }
 const tally = n => { let d = ''; const J = a => (Math.random() - .5) * a, g = Math.ceil(n / 5); for (let i = 0; i < n; i++) { const x = 4 + Math.floor(i / 5) * 32 + (i % 5) * 6; d += i % 5 === 4 ? `M${x - 27} ${15 + J(3)}L${x - 1} ${6 + J(3)}` : `M${x + J(2)} ${3 + J(2)}L${x + J(3)} ${19 + J(2)}`; } return n ? `<svg class="tally" viewBox="0 0 ${g * 32} 22" width="${g * 32}" height="22" aria-hidden="true"><path d="${d}"/></svg>` : ''; };
 function shop() {
@@ -220,15 +231,17 @@ function share() {
   g.font = '400 27px Txt'; g.fillText(cap(dateLine(last.day)), L, Y + 54); g.textAlign = 'right'; g.fillText(last.daily ? t('dailyDone', { n: last.day.n }) : t('price'), R, Y + 54); g.textAlign = 'left'; g.fillRect(L, Y + 70, I, 2);
   let size = 128, lines; do { g.font = `${size}px Head`; lines = []; let l = ''; for (const q of last.line.split(' ')) { if (g.measureText(l + q).width > I) { lines.push(l); l = ''; } l += q + ' '; } lines.push(l); size -= 4; } while (lines.length > 3); size += 4; let y = Y + 78; for (const l of lines) g.fillText(l.trim(), L, y += size * .95);
   y += 34; const ph = Math.min(I / 1.5, Y + h - 330 - y); g.drawImage($('photo'), 0, (640 - 960 * ph / I) / 2, 960, 960 * ph / I, L, y, I, ph); g.strokeStyle = K; g.lineWidth = 3; g.strokeRect(L, y, I, ph); y += ph + 36; g.font = 'italic 27px Txt'; g.fillText(t('caption'), L, y); y += 28; g.fillRect(L, y, I, 2);
+  g.save(); [...$('road').querySelectorAll('img')].forEach((im, i) => { g.globalAlpha = i <= last.cat ? 1 : .38; g.drawImage(im, L + I - 214 - (7 - i) * 52, y + 84, 48, 48); }); g.restore();
   const m = document.createElement('canvas'); m.width = m.height = 400; map(m, last.path, 11); g.drawImage(m, R - 190, y + 14, 190, 190);
   g.font = '30px Txt'; g.fillText(t('damages'), L, y + 50); g.font = '112px Head'; g.fillText(money(last.money), L, y + 146); g.save(); g.translate(L, y + 218); g.font = '46px Mast'; g.fillText('MOO', 0, 0); const mw = g.measureText('MOO').width; g.fillStyle = P; g.rotate(-.1); g.font = '88px Pen'; g.fillText('nado', mw - 20, 22); g.restore();
-  g.font = 'italic 32px Txt'; g.fillStyle = K; g.fillText(t('tagline'), L + mw + 160, y + 218); clip = { text: '' }; const mine = clip; shareText().then(s => { mine.text = s; }); if (TOUCH && navigator.canShare) c.toBlob(b => { const f = new File([b], 'moonado.jpg', { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) mine.file = f; }, 'image/jpeg', .92);
+  g.font = 'italic 32px Txt'; g.fillStyle = K; g.fillText(t('tagline'), L + mw + 160, y + (Ads.home ? 190 : 218)); if (Ads.home) { g.font = '700 28px Txt'; g.fillText(Ads.home, L + mw + 160, y + 228); } clip = { text: '' }; const mine = clip; shareText().then(s => { mine.text = s; }); if (TOUCH && navigator.canShare) c.toBlob(b => { const f = new File([b], 'moonado.jpg', { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) mine.file = f; }, 'image/jpeg', .92);
   $('shareImg').src = c.toDataURL('image/jpeg', .92); put($('shareNote'), t('save')); put($('copy').querySelector('span'), t(TOUCH && navigator.canShare ? 'share' : 'copy')); show('shareBox'); SFX.snip();
 }
-const dateLine = day => new Date(day.id / 1e4 | 0, (day.id / 100 | 0) % 100 - 1, day.id % 100).toLocaleDateString(lang(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const ROAD = ['🐔', '🐮', '🚗', '🏠', '🏢', '🏙️', '🌙'];
+const dateLine = (day, year = true) => new Date(day.id / 1e4 | 0, (day.id / 100 | 0) % 100 - 1, day.id % 100).toLocaleDateString(lang(), { weekday: 'long', day: 'numeric', month: 'long', ...(year && { year: 'numeric' }) });
 async function shareText() {
   const url = await Ads.link(last.daily ? { d: last.day.n, c: last.money } : {}).catch(() => '');
-  return [`«${last.line}»`, `Moonado${last.daily ? ', ' + t('dailyDone', { n: last.day.n }).toLowerCase() : ''}. ${t('damages')}: ${money(last.money)}. ${t('bigLasso')}: ×${last.lasso}.`, url].filter(Boolean).join('\n');
+  return [`«${last.line}»`, `Moonado${last.daily ? ', ' + t('dailyDone', { n: last.day.n }).toLowerCase() : ''}. ${t('damages')}: ${money(last.money)}.`, ROAD.map((c, i) => i <= last.cat ? c : '▫️').join('') + (last.lasso > 2 ? ` ➰×${last.lasso}` : ''), url].filter(Boolean).join('\n');
 }
 async function copy() {
   const { text, file } = clip; try { if (file) return void await navigator.share({ files: [file], text }); } catch (e) { if (e.name === 'AbortError') return; }
@@ -264,7 +277,7 @@ $('bPaste').onclick = async () => {
 // ---------- texts and buttons ----------
 const HORN = on => `<svg viewBox="0 0 30 24" aria-hidden="true"><path d="M3 9v7l5 .4 7 5.600V2.500L8 8.500z"/>${on ? '<path d="M19 8c2.500 2 2.500 6 0 8M23 4.500c5 4 5 11 0 15"/>' : '<path d="M20 8l7 8M27 8l-7 8"/>'}</svg>`;
 function texts() {
-  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); }); document.querySelectorAll('.dateline').forEach(e => { e.textContent = cap(dateLine(today())); }); $('bSound').innerHTML = HORN(S.sound); $('bSound').setAttribute('aria-label', t('sound')); $('bSound').setAttribute('aria-pressed', S.sound); $('lang').setAttribute('aria-label', t('lang'));
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); }); document.querySelectorAll('.dateline').forEach(e => { e.textContent = cap(dateLine(today(), innerWidth > 480)); }); $('bSound').innerHTML = HORN(S.sound); $('bSound').setAttribute('aria-label', t('sound')); $('bSound').setAttribute('aria-pressed', S.sound); $('lang').setAttribute('aria-label', t('lang'));
   const mix = []; const B = t('brief'), D = t('deck'), O = Object.values(t('lost')), Hs = Object.values(t('h')).flat().map(s => s.replace('{n}', () => 2 + Math.floor(Math.random() * 40))); Hs.forEach((h, i) => mix.push([h, `${D[i % D.length]} ${B[(i * 3) % B.length]} ${O[(i * 5) % O.length]} ${B[(i * 5 + 2) % B.length]} ${O[(i * 7 + 3) % O.length]}`])); world.columns(mix.sort(() => Math.random() - .5), 'Head', 'Txt');
 }
 $('lang').innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); $('lang').onchange = e => { S.lang = e.target.value; setLang(S.lang); save(); texts(); newRun(false, true); e.target.blur(); };
@@ -286,17 +299,17 @@ addEventListener('pointermove', e => {
   if (front) aim(e); if (e.pointerId !== input.id) return; const R = 58; let dx = e.clientX - input.ox, dy = e.clientY - input.oy; const d = Math.hypot(dx, dy); if (d > R) { input.ox += dx * (1 - R / d); input.oy += dy * (1 - R / d); dx *= R / d; dy *= R / d; }
   if (d <= 6) { input.jx = input.jz = 0; stick.lastElementChild.style.transform = ''; } else { input.jx = dx / R * 1.25; input.jz = dy / R * 1.25; stick.hidden = false; stick.style.transform = `translate(${input.ox}px,${input.oy}px)`; stick.lastElementChild.style.transform = `translate(${dx}px,${dy}px)`; }
 });
-const lift = e => { if (e.pointerId === input.id) { input.id = null; input.jx = input.jz = 0; stick.hidden = true; } }; addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+const lift = e => { if (e.pointerId !== input.id) return; if (e.type === 'pointerup' && !input.jx && !input.jz) drift(); input.id = null; input.jx = input.jz = 0; stick.hidden = true; }, drift = () => { if (state === 'ready' && steerable()) input.auto = true; }; addEventListener('pointerup', lift); addEventListener('pointercancel', lift); $('play').onclick = drift;
 const doGust = () => { if (state !== 'run' || !sim.st.gust) return; if (sim.gust()) { SFX.gust(); buzz(30); shake = Math.max(shake, .5); } else SFX.no(); }; $('gust').addEventListener('pointerdown', doGust);
 const DIR = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
 addEventListener('keydown', e => {
   const el = e.target.tagName; if (paused || el === 'SELECT' || el === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; if (e.code === 'Escape') return void document.querySelectorAll('#album,#shareBox').forEach(x => { x.hidden = true; });
   if (e.code === 'KeyM' && !e.repeat) $('bSound').click(); if (DIR[e.code] && steerable()) { input.keys.add(e.code); initAudio(); e.preventDefault(); } if (e.code !== 'Space' && (e.code !== 'Enter' || el === 'BUTTON')) return; if (el === 'BUTTON' && !['offer', 'poster', 'wait'].includes(state)) return; e.preventDefault(); if (e.repeat) return;
-  const idle = e.timeStamp - spaceAt > 700 && performance.now() - since > 700; spaceAt = e.timeStamp; if (state !== 'news') doGust(); else if (idle && $('shareBox').hidden && $('album').hidden) next();
+  const idle = e.timeStamp - spaceAt > 700 && performance.now() - since > 700; spaceAt = e.timeStamp; if (state === 'ready') drift(); else if (state !== 'news') doGust(); else if (idle && $('shareBox').hidden && $('album').hidden) next();
 });
 addEventListener('keyup', e => input.keys.delete(e.code)); addEventListener('blur', () => input.keys.clear()); addEventListener('contextmenu', e => !['shareImg', 'code'].includes(e.target.id) && e.preventDefault());
 const eye = new T.Vector2(); const aim = e => { eye.set(e.clientX / W * 2 - 1, 1 - e.clientY / H * 2); };
-function steer() { let x = input.jx, z = input.jz; for (const k of input.keys) { x += DIR[k][0]; z += DIR[k][1]; } input.x = x; input.z = z; }
+function steer() { let x = input.jx, z = input.jz; for (const k of input.keys) { x += DIR[k][0]; z += DIR[k][1]; } if (input.auto && (x || z)) { input.auto = false; if (!guide) note(); } input.x = x; input.z = input.auto ? -1 : z; }
 
 // ---------- the Moon ----------
 const dir = new T.Vector3(), at = new T.Vector3(), goal = new T.Vector3(), right = new T.Vector3(), up = new T.Vector3(); let moonK = .1, cine = null;
@@ -310,9 +323,9 @@ function moon(dt, r, cov, mix) {
     const C = cine; C.t += dt; const q = (a, b) => { const k = clamp((C.t - a) / (b - a)); return k * k * (3 - 2 * k); }, fly = q(0, 1), grip = q(.85, 1.25), pull = q(1.7, 3.9), gulp = q(3.75, 4.6), top = funnelH(r);
     goal.set(sim.x + Math.cos(C.t * 3) * r * .3 * pull, top * (1.22 - gulp * .8), sim.z + Math.sin(C.t * 3) * r * .3 * pull); at.lerp(goal, pull); const far = at.distanceTo(cam.position); size = (size * (1 - pull) + r * 1.45 * pull) * (1 - gulp); spin += Math.sin(C.t * 26) * .05 * grip + pull * C.t * .5; if (pull > .5) { m.material.depthTest = true; m.renderOrder = 5; } shake = Math.max(shake, .25 * grip + .45 * pull * (1 - gulp));
     // The loop leaves the ground, flies up, closes around her and hauls her down.
-    right.setFromMatrixColumn(cam.matrixWorld, 0); up.setFromMatrixColumn(cam.matrixWorld, 1); const N = 44, P = C.poly, R = Math.max(size, .01) * (1.9 - grip * .86), pt = i => { const a = i / N * 6.283 - 1.2, g = P[Math.floor(i % N / N * P.length)], x = Math.cos(a) * R, y = Math.sin(a) * R * .34 - size * .12; return [g[0] * (1 - fly) + (at.x + right.x * x + up.x * y) * fly, .1 * (1 - fly) + (at.y + right.y * x + up.y * y) * fly + Math.sin(fly * Math.PI) * top * .6, g[1] * (1 - fly) + (at.z + right.z * x + up.z * y) * fly, Math.sin(a) > 0]; };
+    right.setFromMatrixColumn(cam.matrixWorld, 0); up.setFromMatrixColumn(cam.matrixWorld, 1); const N = 44, P = C.poly, R = Math.max(size, .01) * (1.9 - grip * .86), pt = i => { const a = i / N * 6.283 - 1.2, g = P[Math.floor(i % N / N * P.length)], x = Math.cos(a) * R * (1 - grip * .27), y = Math.sin(a) * R * (.34 - grip * .12) - size * (.12 + grip * .56); return [g[0] * (1 - fly) + (at.x + right.x * x + up.x * y) * fly, .1 * (1 - fly) + (at.y + right.y * x + up.y * y) * fly + Math.sin(fly * Math.PI) * top * .6, g[1] * (1 - fly) + (at.z + right.z * x + up.z * y) * fly, Math.sin(a) > 0]; };
     if (gulp < .98) { const bit = (a, b) => rope.bit(a[0], a[1], a[2], time - 2, b[0], b[1], b[2], time - 1, 7, 9, FLASH); for (let i = 0; i < N; i++) { const a = pt(i), b = pt(i + 1); if (!(a[3] && grip > .5 && Math.abs(i / N * 6.283 - 1.2 - 1.57) < 1.35)) bit(a, b); } const k0 = [sim.x, top * .96, sim.z], k1 = pt(N * .94 | 0); let b = k0; for (let i = 1; i <= 14; i++) { const u = i / 14, s = Math.sin(u * Math.PI) * (1 - grip * .8) * top * .3, a = [k0[0] + (k1[0] - k0[0]) * u, k0[1] + (k1[1] - k0[1]) * u + s * Math.sin(u * 9 + C.t * 7), k0[2] + (k1[2] - k0[2]) * u]; bit(b, a); b = a; } }
-    if (C.t > 2.6 && !C.shot) { C.shot = true; run.shot = 99; wantSnap = true; } if (C.t > 4.7) { cine = null; state = 'poster'; still = 0; SFX.cat(5); world.burst(sim.x, top * .6, sim.z, 90, 7, [1, 0, 4], 2); $('face').src = engr.moon(1.6, 230, 460); put($('moonNew'), run.daily ? '' : t('moonNew')); show('poster'); { const h = document.querySelector('.poster h2'); h.style.fontSize = ''; const k = h.clientWidth / h.scrollWidth; if (k < 1) h.style.fontSize = Math.floor(parseFloat(getComputedStyle(h).fontSize) * k) + 'px'; } since = performance.now(); $('moonBtn').focus({ preventScroll: true }); rope.clear(); }
+    if (C.t > 1.4 && !C.shot) { C.shot = true; run.shot = 99; wantSnap = true; } if (C.t > 4.7) { cine = null; state = 'poster'; still = 0; SFX.cat(5); world.burst(sim.x, top * .6, sim.z, 90, 7, [1, 0, 4], 2); $('face').src = engr.moon(1.6, 230, 460); put($('moonNew'), run.daily ? '' : t('moonNew')); show('poster'); { const h = document.querySelector('.poster h2'); h.style.fontSize = ''; const k = h.clientWidth / h.scrollWidth; if (k < 1) h.style.fontSize = Math.floor(parseFloat(getComputedStyle(h).fontSize) * k) + 'px'; } since = performance.now(); $('moonBtn').focus({ preventScroll: true }); rope.clear(); }
     void far;
   }
   M.draw(cov ? 1.25 : front ? 0 : cine ? 1.6 : c / 5); m.position.copy(at); m.scale.setScalar(Math.max(size, 1e-3)); m.quaternion.copy(cam.quaternion); m.rotateZ(spin);
@@ -336,8 +349,8 @@ function frame(ms) {
   if ((state === 'run' || front) && d > Math.max(.4, r * .1)) { ink.bit(trail[0], .08, trail[1], trail[2], sim.x, .08, sim.z, time, 6, sim.wet, WET); trail = [sim.x, sim.z, time]; }
   tor.update(dt, sim.x, sim.z, r, sim.vx, sim.vz, power);
 
-  balloon(dt); const cov = window.__cover, D = 17 + r * 6.4; camD += (D * (cine ? 1.25 : 1) - camD) * (1 - Math.exp(-dt * 2.2)); if (cov) camD = cov[3]; const tall = W < H, pit = mix(.34, tall ? .62 : .56); shake = Math.max(0, shake - dt * 1.8); const sh = CALM ? 0 : shake * shake * camD * .02, cx = mix(tall ? 9.8 : 5, sim.x), cz = mix(1, sim.z);
-  cam.position.set(cx * .93 + (Math.random() - .5) * sh + (cov?.[4] || 0), Math.sin(pit) * camD + (Math.random() - .5) * sh, cz + Math.cos(pit) * camD); look.set(cam.position.x, cam.position.y - Math.tan(cov?.[5] ?? mix(.045, tall ? .3 : .27)) * 100, cam.position.z - 100); cam.lookAt(look); cam.updateMatrixWorld();
+  balloon(dt); const cov = window.__cover, tall = W < H, D = (17 + r * 6.4) * mix(1, tall ? Math.min(1.42, Math.sqrt(H / W)) : 1); camD += (D * (cine ? 1.25 : 1) - camD) * (1 - Math.exp(-dt * 2.2)); if (cov) camD = cov[3]; const pit = cov?.[6] ?? mix(.34, tall ? .62 : .56); shake = Math.max(0, shake - dt * 1.8); const sh = CALM ? 0 : shake * shake * camD * .02, cx = mix(tall ? 9.8 : 5, sim.x), cz = mix(1, sim.z);
+  cam.position.set(cx - Math.sign(cx) * Math.min(Math.abs(cx) * .07, camD * .15 * W / H) + (Math.random() - .5) * sh + (cov?.[4] || 0), Math.sin(pit) * camD + (Math.random() - .5) * sh, cz + Math.cos(pit) * camD); look.set(cam.position.x, cam.position.y - Math.tan(cov?.[5] ?? mix(.045, tall ? .3 : .27)) * 100, cam.position.z - 100); cam.lookAt(look); cam.updateMatrixWorld();
   U.uFog.value.set(camD * 1.7, camD * 2 + 560); world.minPx = [5, 6, 8, 10][quality]; world.shadows = quality < 3; world.update(dt, tor, time, cam, sim.x, sim.z, r, U.uFocal.value, Math.hypot(sim.vx, sim.vz)); moon(dt, r, cov, mix);
   scratch(power * (state === 'run' || front || cine ? 1 : .25), r, Math.hypot(sim.vx, sim.vz), tor.out); renderer.render(scene, cam); if (wantSnap) { wantSnap = false; snap(); }
   // Slow device: fewer pixels, then fewer things far away.
@@ -351,6 +364,6 @@ function frame(ms) {
   try { await Promise.race([Promise.all(['20px Mast', '20px Head', '20px Txt', 'italic 20px Txt', 'bold 20px Txt', '20px Pen'].map(f => document.fonts.load(f, 'Moo'))), new Promise(r => setTimeout(r, 2500))]); } catch {}
   const pr = window.MOONADO?.privacy; if (pr) { $('priv').href = pr; show('priv'); if (Ads.platform !== 'adsense') $('move').after($('priv')); }
   resize(); texts(); newRun(false, true); doodle(); Ads.loaded(); requestAnimationFrame(frame); $('boot').className = 'off';
-  window.__game = { S, input, newRun, renderer, world, ink, tor, get sim() { return sim; }, get state() { return state; }, get q() { return quality; }, get run() { return run; }, set quality(v) { quality = v; resize(); } };
+  window.__game = { S, input, newRun, renderer, world, ink, tor, get sim() { return sim; }, get state() { return state; }, get q() { return quality; }, get run() { return run; }, cut() { tk = 0; camD = (17 + sim.r * 6.4) * (W < H ? Math.min(1.42, Math.sqrt(H / W)) : 1); }, set quality(v) { quality = v; resize(); } };
 })();
 void DRY;

@@ -8,7 +8,7 @@ const SDK = {
 };
 (async () => {
   const b = await B.launch(); let bad = 0;
-  async function visit(name, pkg, mode, run, save) {
+  async function visit(name, pkg, mode, run, save = { runs: 3, loops: 2 }) { // the very first run has no ink offer
     const c = await b.newContext({ viewport: { width: 420, height: 300 }, locale: 'en-US' }), p = await c.newPage(), errs = [], T = Date.now(); p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(([m, s]) => { window.__mode = m; if (s && !localStorage.getItem('moonado1')) localStorage.setItem('moonado1', s); }, [mode, save && JSON.stringify(save)]);
     await p.route('**/*', r => {
       const u = new URL(r.request().url()); if (u.host !== 'moonado.test') { if (!SDK[pkg]) errs.push('external request: ' + u); return r.fulfill({ contentType: 'text/javascript', body: SDK[pkg] || '' }); }
@@ -16,7 +16,7 @@ const SDK = {
       let body = fs.readFileSync(f); if (pkg === 'web' && f.endsWith('index.html')) body = String(body).replace('{"platform":"none",', '{"platform":"adsense","adsenseClient":"ca-pub-1",'); r.fulfill({ contentType: { '.html': 'text/html', '.woff2': 'font/woff2' }[path.extname(f)] || 'application/octet-stream', body });
     });
     const js = (f, a) => p.evaluate(f, a), st = (s, ms = 20000) => p.waitForFunction(s => __game.state === s, s, { timeout: ms }), log = () => js(() => window.__log || []), tap = async id => { await p.waitForTimeout(450); await js(i => document.getElementById(i).click(), id); };
-    const play = async (money = 500, far = .8) => { await p.keyboard.down('ArrowUp'); await st('run'); await p.keyboard.up('ArrowUp'); await js(([m, far]) => { const s = __game.sim; s.count = 20; s.money = Math.max(s.money, m); s.r = 2.6 * far; s.time = .01; }, [money, far]); };
+    const play = async (money = 500, far = .8) => { await p.keyboard.down('ArrowUp'); await st('run'); await p.keyboard.up('ArrowUp'); await js(([m, far]) => { const s = __game.sim; s.count = 20; s.money = Math.max(s.money, m); s.r = s.st.r0 + (s.needOf(1) - s.st.r0) * far; s.time = .01; }, [money, far]); };
     try { await p.goto('https://moonado.test/'); await B.ready(p); await js(() => { window.__seen = new Set(); (function f() { __seen.add(__game.state); requestAnimationFrame(f); })(); }); await run({ p, js, st, log, tap, play, seen: s => js(s => __seen.has(s), s) }); assert(!errs.length, errs.join(' | ')); console.log('ok  ', name, ((Date.now() - T) / 1000).toFixed(0) + ' s'); } catch (e) { bad++; console.error('FAIL', name, '\n    ', e.message.split('\n').slice(0, 5).join(' '), errs.slice(0, 3)); } await c.close();
   }
   // ink ad → double → restart with an ad in between
@@ -37,5 +37,6 @@ const SDK = {
     ['own site with an ad blocker: no offers, no waiting', 'web', 'silent', async ({ js, st, tap, play, seen }) => { await play(); await st('news'); assert(!await seen('offer') && !await seen('wait'), 'never made to wait'); assert(await js(() => document.getElementById('x2box').hidden)); await js(() => { __game.S.runs = 9; const n = Date.now; Date.now = () => n() + 4e5; }); await tap('again'); await st('ready'); assert(!await seen('wait'), 'never made to wait'); }],
     ['no-ads package: no offers, no outside requests', 'crazygames-basic', 'ok', async ({ js, st, play, seen }) => { await play(); await st('news'); assert(!await seen('offer') && !await seen('wait'), 'never made to wait'); assert(await js(() => document.getElementById('x2box').hidden)); }],
   ];
+  const only = process.argv[2]; if (only) jobs.splice(0, 99, ...jobs.filter((_, i) => only.includes(i))); // digits pick visits
   const lane = async () => { for (let j; (j = jobs.shift());) await visit(...j); }; await Promise.all([lane(), lane(), lane(), lane()]); await b.close(); process.exit(bad ? 1 : 0);
 })();

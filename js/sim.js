@@ -142,7 +142,7 @@ export class Sim {
   get moonR() { return MOON_R; }
   // 0..1 towards the next category (or towards the Moon at F5)
   get progress() {
-    const a = this.cat ? this.needOf(this.cat) : 0, b = this.cat < 5 ? this.needOf(this.cat + 1) : this.moonR;
+    const a = this.cat > this.startCat ? this.needOf(this.cat) : this.st.r0, b = this.cat < 5 ? this.needOf(this.cat + 1) : this.moonR;
     return Math.max(0, Math.min(1, (this.r - a) / (b - a)));
   }
   get reach() { return (this.r * 1.05 + .5) * this.st.pull * (this.gustT > 0 ? 1.75 : 1); }

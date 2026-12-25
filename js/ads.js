@@ -42,6 +42,8 @@ export const Ads = {
   // Resolves true only if the player earned the reward.
   async rewarded() { const ok = await show('rewarded'); if (!ok) blockedUntil = Date.now() + 45e3; return ok; },
 
+  // The address as people type it, for the picture. Portals get none: theirs changes from country to country.
+  get home() { const a = CFG.link === true ? location.origin + location.pathname : CFG.link || ''; return a.replace(/^https?:\/\/|\/$/g, ''); },
   // Address to share. Portals have their own way of leading friends back to the game.
   async link(q) {
     try { if (P === 'crazygames' && sdk) return await sdk.game.inviteLink(q); if (P === 'poki' && sdk) return await sdk.shareableURL(q); } catch {}
