@@ -30,8 +30,8 @@ Then open http://localhost:8123. The local version shows pretend ads, so you can
 | `npm install` | Tools for building (only needed once) |
 | `npm run build` | Creates `dist/` with one folder and one zip per destination |
 | `npm test` | Checks the translations and has bots play until they have caught three Moons |
-| `npm run check` | Plays the real game in a browser and tries every ad SDK with stand-ins (build first; needs [Playwright](https://playwright.dev)) |
-| `node tools/check-live.cjs <address>` | Opens a published copy and plays a run. GitHub does this after every publish |
+| `npm run check` | Plays the real game in a browser, tries every ad SDK with stand-ins and opens the web version (build first; needs [Playwright](https://playwright.dev)) |
+| `node tools/check-live.cjs <address>` | Opens a published copy and plays a run |
 | `npm run vendor` | Rebuilds the trimmed three.js |
 | `npm run trailers -- es` | Makes a video in `media/`: `es`, `en`, `pt` (vertical), `wide` or `tall` (for portals). Needs ffmpeg and Playwright |
 | `npm run screens -- folder` | Pictures of every screen |
@@ -42,9 +42,9 @@ For your own domain with Google ads, set `LINK=https://your-domain/` and `ADSENS
 
 To count visits, runs, minutes and returns without cookies, make a free [GoatCounter](https://www.goatcounter.com) account and set `COUNT=https://NAME.goatcounter.com/count`. For the page on GitHub, save it as a variable called `COUNT` under Settings > Secrets and variables > Actions > Variables.
 
-`wrangler.jsonc` is for hosting it free on Cloudflare: import the repository there with `npm run build` as the build command.
+`wrangler.jsonc` is for hosting it free on Cloudflare: import the repository there with `npm run build` as the build command and add a build variable `LINK` with the address it will have, or shared links show no picture.
 
-Every push to `main` publishes the `web` version to GitHub Pages.
+Every push to `main` goes through all the checks on GitHub. If they pass, the `web` version is published to GitHub Pages and checked once more there.
 
 ## A clip about your town
 

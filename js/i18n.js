@@ -13,7 +13,7 @@ en: {
   wanted: 'Missing', moon: 'Moon', moonText: 'Round, pale, some nights only half there. Last seen entering a scribble.', moonNew: 'New edition: new paper, new cows. Your upgrades start again from zero, but damages now pay ten times more. So do the classifieds charge. Blame inflation.', moonBtn: 'Turn the page',
   pens: 'Pencil case', penNeed: { cow: '150 cows', ufo: 'One UFO', skyscraper: '40 skyscrapers', streak: '3 daily puzzles in a row', moons: 'The Moon' }, calm: ['Stay calm, everyone!', 'There is no storm!', 'This was planned!', 'Everything is under control!', 'I can see my house from here!', 'I’m not even dizzy!', 'Vote for me!'],
   adHere: 'An ad goes here', adNote: 'This is only a stand-in.', nogl: 'This paper is printed with WebGL 2 and your browser can’t show it. Turn on hardware acceleration, or try another browser.',
-  move: 'Move your progress', moveText: 'To continue in another browser or on another site, copy this code and paste it there.', movePaste: 'Paste a code', moveOk: 'Progress moved. Nothing broken.', moveBad: 'That code doesn’t work.',
+  move: 'Move your progress', moveText: 'To continue in another browser or on another site, copy this code and paste it there.', movePaste: 'Paste a code', moveOk: 'Progress moved. Nothing broken.', moveHand: 'Paste the other code in the box, then press again.', moveBad: 'That code doesn’t work.',
   up: {
     time: ['XL ink refill', 'Writes for miles. Seller has run out of complaints.', '+3 s of ink'],
     size: ['Broad nib', 'Nearly new. Draws a line you could park on.', 'Start 9% bigger'],
@@ -48,7 +48,7 @@ es: {
   wanted: 'Se busca', moon: 'Luna', moonText: 'Redonda y pálida. Algunas noches, solo media. Vista por última vez entrando en un garabato.', moonNew: 'Nueva edición: otro papel, otras vacas y los clasificados vuelven a empezar de cero. Es la inflación: todo vale diez veces más.', moonBtn: 'Pasar página',
   pens: 'Estuche', penNeed: { cow: '150 vacas', ufo: 'Un ovni', skyscraper: '40 rascacielos', streak: '3 pasatiempos seguidos', moons: 'La Luna' }, calm: ['¡Calma, vecinos!', '¡No hay ninguna tormenta!', '¡Esto estaba previsto!', '¡Todo bajo control!', '¡Desde aquí veo mi casa!', '¡Ni me mareo!', '¡Vótenme!'],
   adHere: 'Aquí va un anuncio', adNote: 'Este es de mentira.', nogl: 'Este periódico se imprime con WebGL 2 y tu navegador no puede mostrarlo. Activa la aceleración por hardware o prueba con otro navegador.',
-  move: 'Mudanza', moveText: 'Para llevarte tu progreso a otro navegador o dirección, copia allí este código.', movePaste: 'Pegar un código', moveOk: 'Todo en su sitio.', moveBad: 'Ese código no vale.',
+  move: 'Mudanza', moveText: 'Para llevarte tu progreso a otro navegador o dirección, copia allí este código.', movePaste: 'Pegar un código', moveOk: 'Todo en su sitio.', moveHand: 'Pega el otro código en la casilla y pulsa otra vez.', moveBad: 'Ese código no vale.',
   up: {
     time: ['Recambio XXL', 'Tinta para rato. Lo vende un asiduo de las cartas al director.', '+3 s de tinta'],
     size: ['Punta gorda', 'Seminueva. Hace una raya como una autopista.', 'Empiezas un 9% más grande'],
@@ -83,7 +83,7 @@ pt: {
   wanted: 'Procura-se', moon: 'Lua', moonText: 'Redonda, pálida. Em algumas noites, só metade comparece. Vista pela última vez entrando num rabisco.', moonNew: 'Nova edição: outro papel, outras vacas, e os classificados recomeçam do zero. Culpa da inflação: tudo vale dez vezes mais.', moonBtn: 'Virar a página',
   pens: 'Estojo', penNeed: { cow: '150 vacas', ufo: 'Um óvni', skyscraper: '40 arranha-céus', streak: '3 passatempos seguidos', moons: 'A Lua' }, calm: ['Calma, pessoal!', 'Não tem tempestade nenhuma!', 'Isso estava previsto!', 'Tudo sob controle!', 'Daqui eu vejo a minha casa!', 'Nem estou tonto!', 'Votem em mim!'],
   adHere: 'Aqui vai um anúncio', adNote: 'Este é de mentirinha.', nogl: 'Este jornal é impresso com WebGL 2 e seu navegador não consegue exibi-lo. Ative a aceleração de hardware ou tente outro navegador.',
-  move: 'Mudança', moveText: 'Para levar seu progresso a outro navegador ou endereço, copie este código lá.', movePaste: 'Colar um código', moveOk: 'Tudo no lugar.', moveBad: 'Código inválido. Confira se copiou tudo.',
+  move: 'Mudança', moveText: 'Para levar seu progresso a outro navegador ou endereço, copie este código lá.', movePaste: 'Colar um código', moveOk: 'Tudo no lugar.', moveHand: 'Cole o outro código na caixa e toque de novo.', moveBad: 'Código inválido. Confira se copiou tudo.',
   up: {
     time: ['Carga XXL', 'Rende muito. Era de um senhor que escrevia à redação.', '+3 s de tinta'],
     size: ['Ponta grossa', 'Seminova. Faz um risco que parece rodovia.', 'Começa 9% maior'],

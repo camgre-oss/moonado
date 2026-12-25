@@ -36,7 +36,7 @@ export const Ads = {
   happy() { try { if (CG) sdk?.game.happytime(); } catch {} },
   sound(on) { if (GOOGLE && sdk) window.adConfig({ sound: on ? 'on' : 'off' }); },
   get rewardedReady() { if (GOOGLE) { arm(); return !!offer; } return DEMO || (!!sdk && !blocker && Date.now() > blockedUntil); },
-  // May we offer more ink at the end of this run? CrazyGames allows it once per session, on a near miss, and then no other ad in the same break.
+  // May we offer more ink at the end of this run? CrazyGames allows it once per session, on a near miss, and never together with an ad between runs.
   revive(run, progress) { if (!this.rewardedReady || (CG && (revived || progress < .5))) return false; revived = run; return true; },
 
   // Between runs. Resolves when the game may go on, ad or no ad.
@@ -56,9 +56,17 @@ export const Ads = {
   },
   async param(k) { if (k === 't' && !OWN && !NONE) return null; try { if (CG && sdk) return await sdk.game.getInviteParam(k); if (POKI && sdk) return await sdk.getURLParam(k); } catch {} return new URLSearchParams(location.search).get(k); },
 
+  // CrazyGames keeps the save in its SDK, in the player's account if there is one. A visit in which the SDK does not load goes on from the copy kept here, and what is won in it ('-late') goes back to the SDK the next time.
   store: {
-    get(k) { let v = null; try { if (CG && sdk) v = sdk.data.getItem(k); } catch {} try { return v ?? localStorage.getItem(k); } catch { return v; } }, // (the save from the launch without SDK is still found)
-    set(k, v) { try { if (CG && sdk) return sdk.data.setItem(k, v); } catch {} try { localStorage.setItem(k, v); } catch {} },
+    get(k) {
+      const here = q => { try { return localStorage.getItem(q); } catch { return null; } }, runs = s => { try { return JSON.parse(s).runs || 0; } catch { return -1; } }; if (!CG) return here(k);
+      const late = here(k + '-late'); let v = null; if (sdk) try { v = sdk.data.getItem(k); } catch {} else v = here(k + '-copy');
+      return (late && runs(late) >= runs(v) ? late : v) ?? here(k); // (the save from the launch without SDK is still found)
+    },
+    set(k, v) {
+      let ok = !CG; try { if (CG && sdk) { sdk.data.setItem(k, v); ok = true; } } catch {}
+      try { localStorage.setItem(!CG ? k : k + (ok ? '-copy' : '-late'), v); if (CG && ok) localStorage.removeItem(k + '-late'); } catch {}
+    },
   },
 };
 // Google tells us that a rewarded ad exists before we show the button: ask when a run starts.

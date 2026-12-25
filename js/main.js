@@ -23,12 +23,13 @@ const KEY = 'moonado1';
 const S = { lv: {}, bank: START, moons: 0, runs: 0, storms: 0, best: 0, coll: {}, skin: 'dust', lang: null, sound: true, daily: { day: 0, best: 0, streak: 0, top: 0 }, loops: 0, town: '', wish: null, wished: '', born: 0 };
 let onPage = -1, runsHere = 0; // seconds since the first run of this visit, and runs
 const int = v => Math.min(1e60, Math.max(0, Math.floor(+v) || 0)), ints = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).map(([k, v]) => [k, int(v)]));
-// A damaged save never keeps the game from starting.
+// A damaged save never keeps the game from starting. Nothing is written before it has been read: an ad SDK takes its time, and a key pressed meanwhile would wipe it.
+let loaded = false; const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function load(raw) {
   let s; try { s = JSON.parse(raw || '{}') || {}; } catch { s = {}; } for (const k of ['bank', 'moons', 'runs', 'storms', 'best', 'loops']) S[k] = int(s[k]); if (!raw) S.bank = START;
-  S.lv = ints(s.lv); S.coll = ints(s.coll); S.daily = { day: 0, best: 0, streak: 0, top: 0, ...ints(s.daily) }; S.daily.top = Math.max(S.daily.top, S.daily.streak); if (S.daily.day > dayAt(today().n + 2).id) S.daily.day = 0; /* the clock was wrong */ S.skin = SKINS[s.skin] ? s.skin : 'dust'; S.town = clean(s.town); S.born = int(s.born); S.wished = TYPES[s.wished] ? s.wished : ''; S.wish = TYPES[s.wish?.t] && int(s.wish.n) ? { t: s.wish.t, n: int(s.wish.n), m: int(s.wish.m) } : null; S.lang = LANGS[s.lang] ? s.lang : null; S.sound = s.sound !== false;
+  S.lv = ints(s.lv); S.coll = ints(s.coll); S.daily = { day: 0, best: 0, streak: 0, top: 0, ...ints(s.daily) }; S.daily.top = Math.max(S.daily.top, S.daily.streak); if (S.daily.day > dayAt(today().n + 2).id) S.daily.day = 0; /* the clock was wrong */ S.skin = has(SKINS, s.skin) ? s.skin : 'dust'; S.town = clean(s.town); S.born = int(s.born); S.wished = has(TYPES, s.wished) ? s.wished : ''; S.wish = has(TYPES, s.wish?.t) && int(s.wish.n) ? { t: s.wish.t, n: int(s.wish.n), m: int(s.wish.m) } : null; S.lang = has(LANGS, s.lang) ? s.lang : null; S.sound = s.sound !== false; S.drew = int(s.drew); loaded = true;
 }
-const save = () => Ads.store.set(KEY, JSON.stringify(S));
+const save = () => { if (loaded) Ads.store.set(KEY, JSON.stringify(S)); };
 // Asked every time, not once: people leave the tab open overnight. id: 20261225 · n: number of the puzzle
 const EPOCH = Date.UTC(2026, 11, 23), dayAt = n => { const d = new Date(EPOCH + n * 864e5); return { n, id: d.getUTCFullYear() * 1e4 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate() }; };
 const today = () => { const d = new Date(); return dayAt(Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - EPOCH) / 864e5)); };
@@ -203,10 +204,12 @@ function settle() {
 addEventListener('pagehide', settle); document.addEventListener('visibilitychange', () => { if (document.hidden) { settle(); rest(); } });
 // Looking away stops the ink: it runs again when the player moves.
 function rest() { if (state !== 'run') return; state = 'ready'; input.id = input.next = null; input.keys.clear(); input.jx = input.jz = 0; input.auto = false; stick.hidden = true; Ads.gameplay(false); note(t('go')); }
+// A headline is [list, line, number]: its words are looked up again when the town changes its name.
+const words = ([k, i, n]) => t('h.' + k)[i].replace('{n}', n), any = l => Math.floor(Math.random() * l.length);
 function headline() {
-  if (sim.moon) return pick(t('h.moon')); if (sim.count < 12) return t('h.few')[S.runs % 2]; if (!(S.runs % (S.town || guest ? 2 : 5))) return pick(t('h.town')); if (sim.bestLasso > 14 && S.runs % 3 === 1) return pick(t('h.lasso')).replace('{n}', sim.bestLasso);
+  const one = (k, n) => [k, any(t('h.' + k)), n]; if (sim.moon) return one('moon'); if (sim.count < 12) return ['few', S.runs % 2]; if (!(S.runs % (S.town || guest ? 2 : 5))) return one('town'); if (sim.bestLasso > 14 && S.runs % 3 === 1) return one('lasso', sim.bestLasso);
   let best = 'chicken', bs = 0; for (const k in sim.eaten) { const s = t('h.' + k) ? (TYPES[k].tier + 1) ** 1.6 * Math.min(30, sim.eaten[k]) * (['ufo', 'rocket', 'ferris', 'church', 'mayor'].includes(k) ? 9 : 1) * (k === last?.top ? .4 : 1) : 0; if (s > bs) { bs = s; best = k; } }
-  const n = sim.eaten[best] || 0, l = t('h.' + best).filter(x => n > 1 || !x.includes('{n}')); run.top = best; return (l.length ? l[S.runs % l.length] : pick(t('h.town'))).replace('{n}', num(n));
+  const n = sim.eaten[best] || 0, l = [...t('h.' + best).keys()].filter(i => n > 1 || !t('h.' + best)[i].includes('{n}')); run.top = best; return l.length ? [best, l[S.runs % l.length], num(n)] : one('town');
 }
 // A reader pays to see something go up in one loop: a reason for another run. [fewest, most] that a town surely has together
 const WISHES = { chicken: [4, 8], pumpkin: [4, 6], sheep: [5, 9], cow: [4, 7], pig: [4, 6], tree: [4, 5], car: [2, 3], house: [2, 3], shop: [2, 2], apartment: [2, 3], skyscraper: [2, 3] };
@@ -215,14 +218,14 @@ function wish() {
   S.wish = { t: k, n: S.wished ? a + Math.floor(Math.random() * (b - a + 1)) : 4, m: Math.round(m / p) * p }; save();
 }
 function finish() {
-  state = 'out'; show('extend', false); show('gust', false); show('stick', false); setHeat(0); settle(); const { daily, day } = run, line = headline(), rec = run.old > 0 && sim.money > run.old;
-  last = { money: sim.money, cat: sim.moon ? 6 : sim.cat, prog: Math.min(99, Math.round(sim.progress * 100)), eaten: { ...sim.eaten }, count: sim.count, lasso: sim.bestLasso, path: sim.path, daily, day, rec, line, top: run.top, deck: run.wished ? t('wishPaid', { m: money(run.wished) }) : daily && dare && sim.money > dare.money ? t('beaten') : run.prize ? t('prizeWon', { m: money(run.prize), n: S.daily.streak }) : '', brief: pick(t('brief')) }; last.joke = !last.deck; last.deck ||= pick(t('deck'));
+  state = 'out'; show('extend', false); show('gust', false); show('stick', false); setHeat(0); settle(); const { daily, day } = run, head = headline(), rec = run.old > 0 && sim.money > run.old;
+  last = { money: sim.money, cat: sim.moon ? 6 : sim.cat, prog: Math.min(99, Math.round(sim.progress * 100)), eaten: { ...sim.eaten }, count: sim.count, lasso: sim.bestLasso, path: sim.path, daily, day, rec, head, line: words(head), top: run.top, deck: run.wished ? t('wishPaid', { m: money(run.wished) }) : daily && dare && sim.money > dare.money ? t('beaten') : run.prize ? t('prizeWon', { m: money(run.prize), n: S.daily.streak }) : '', brief: any(t('brief')) }; last.joke = !last.deck; last.deck ||= pick(t('deck'));
   wish(); setTimeout(results, sim.moon ? 0 : 1000);
 }
 function results(only = false) {
   state = 'news'; still = 0; since = performance.now(); show('hud', false); show('title', false); show('corner', false); shout(''); note(); horn(MAST); const p = $('page'); p.classList.toggle('only', only); show('news'); p.scrollTop = 0; p.classList.remove('spin'); void p.offsetWidth; p.classList.add('spin'); SFX.page();
   if (fresh) { fresh = false; photo.putImageData(develop(renderer, 960, 640), 0, 0); }
-  if (!only) { put($('headline'), last.line); put($('deck'), last.deck); show('deck', !(W < H && S.wish && last.joke)); /* on a phone the reader's letter takes its place */ put($('brief'), last.brief); map($('map'), last.path); stats(); } show('bShare', !only); show('fixed', !only && !!last.daily); wishing(); shop(); if (!only && run.noad) toast(t('noad'));
+  if (!only) { put($('headline'), last.line); put($('deck'), last.deck); show('deck', !(W < H && S.wish && last.joke)); /* on a phone the reader's letter takes its place */ put($('brief'), t('brief')[last.brief]); map($('map'), last.path); stats(); } show('bShare', !only); show('fixed', !only && !!last.daily); wishing(); shop(); if (!only && run.noad) toast(t('noad'));
 }
 function wishing() { const w = S.wish; show('wish', !!w); if (!w) return; $('wish').firstElementChild.src = engr.icon(w.t, 1, 44, 132); put($('wish').lastElementChild, t('wish', { n: w.n, t: nameOf(w.t, w.n), m: money(w.m) })); }
 function map(c, P, w = 5) {
@@ -270,8 +273,8 @@ function share(again) {
   g.font = 'italic 32px Txt'; g.fillStyle = K; g.fillText(t('tagline'), L + mw + 160, y + (Ads.home ? 190 : 218)); if (Ads.home) { g.font = '700 28px Txt'; g.fillText(Ads.home, L + mw + 160, y + 228); } clip = { text: '' }; const mine = clip; shareText().then(s => { mine.text = s; }); if (TOUCH && navigator.canShare) c.toBlob(b => { const f = new File([b], 'moonado.jpg', { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) mine.file = f; }, 'image/jpeg', .92);
   $('shareImg').src = c.toDataURL('image/jpeg', .92); put($('shareNote'), t('save')); put($('copy').querySelector('span'), t(TOUCH && navigator.canShare ? 'share' : 'copy')); if (again === true) return; $('townToo').value = S.town; lay('shareBox'); SFX.snip();
 }
-// Writing your town's name puts it in the headline.
-let typing; $('townToo').oninput = e => { clearTimeout(typing); typing = setTimeout(() => { rename(e.target.value); if (S.town && last.cat < 6) { last.k ??= S.runs % t('h.town').length; put($('headline'), last.line = t('h.town')[last.k]); } share(true); }, 300); };
+// Writing your town's name puts it in the headline. Erasing it brings back the headline there was.
+let typing; $('townToo').oninput = e => { clearTimeout(typing); typing = setTimeout(() => { rename(e.target.value); if (last.cat < 6) { last.mine ??= last.head[0] === 'town' ? last.head : ['town', S.runs % t('h.town').length]; put($('headline'), last.line = words(S.town ? last.mine : last.head)); } put($('brief'), t('brief')[last.brief]); share(true); }, 300); };
 $('townToo').onchange = e => e.target.blur(); $('bTown').onclick = $('bWas').onclick = () => { initAudio(); SFX.page(); $('townIn').value = S.town; lay('townBox', $('townIn')); };
 $('townBox').firstElementChild.onsubmit = e => { e.preventDefault(); away(); rename($('townIn').value); SFX.snip(); newRun(false, true); };
 const ROAD = ['🐔', '🐮', '🚗', '🏠', '🏢', '🏙️', '🌙'];
@@ -308,13 +311,14 @@ function penCase() {
 $('code').onfocus = e => e.target.select(); $('code').oninput = () => put($('moveNote'), '');
 $('bPaste').onclick = async () => {
   let c = $('code').value.trim(); const mine = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); if (c === mine) try { c = (await navigator.clipboard.readText()).trim(); } catch {}
+  if (c === mine) { put($('moveNote'), t('moveHand')); return SFX.no(); } // the browser keeps the clipboard to itself, or it holds this same code
   try { const o = JSON.parse(decodeURIComponent(escape(atob(c)))); if (typeof o.bank !== 'number' || typeof o.lv !== 'object') throw 0; load(JSON.stringify(o)); save(); run = null; put($('moveNote'), t('moveOk')); setTimeout(() => location.reload(), 700); } catch { put($('moveNote'), t('moveBad')); SFX.no(); }
 };
 
 // ---------- texts and buttons ----------
 const HORN = on => `<svg viewBox="0 0 30 24" aria-hidden="true"><path d="M3 9v7l5 .4 7 5.600V2.500L8 8.500z"/>${on ? '<path d="M19 8c2.500 2 2.500 6 0 8M23 4.500c5 4 5 11 0 15"/>' : '<path d="M20 8l7 8M27 8l-7 8"/>'}</svg>`;
 function texts() {
-  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); }); document.querySelectorAll('.dateline').forEach(e => { e.textContent = cap(dateLine(today(), innerWidth > 480)); }); $('bWas').firstElementChild.style.fontSize = Math.min(1, 16 / t('paper').length) + 'em'; world.label(theTown()); $('bSound').innerHTML = HORN(S.sound); $('bSound').setAttribute('aria-label', t('sound')); $('bSound').setAttribute('aria-pressed', S.sound); $('lang').setAttribute('aria-label', t('lang'));
+  document.querySelectorAll('[data-t]').forEach(e => put(e, t(e.dataset.t))); document.querySelectorAll('.dateline').forEach(e => { e.textContent = cap(dateLine(today(), innerWidth > 480)); }); $('bWas').firstElementChild.style.fontSize = Math.min(1, 16 / t('paper').length) + 'em'; world.label(theTown()); $('bSound').innerHTML = HORN(S.sound); $('bSound').setAttribute('aria-label', t('sound')); $('bSound').setAttribute('aria-pressed', S.sound); $('lang').setAttribute('aria-label', t('lang'));
   const mix = []; const B = t('brief'), D = t('deck'), O = Object.values(t('lost')), Hs = Object.values(t('h')).flat().map(s => s.replace('{n}', () => 2 + Math.floor(Math.random() * 40))); Hs.forEach((h, i) => mix.push([h, `${D[i % D.length]} ${B[(i * 3) % B.length]} ${O[(i * 5) % O.length]} ${B[(i * 5 + 2) % B.length]} ${O[(i * 7 + 3) % O.length]}`])); world.columns(mix.sort(() => Math.random() - .5), 'Head', 'Txt');
 }
 $('lang').innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); $('lang').onchange = e => { S.lang = e.target.value; setLang(S.lang); save(); texts(); newRun(false, true); e.target.blur(); };
@@ -342,8 +346,8 @@ const lift = e => { const q = input.next; if (e.pointerId === q?.id) input.next 
 const doGust = () => { if (state !== 'run' || !sim.st.gust) return; if (sim.gust()) { SFX.gust(); buzz(30); shake = Math.max(shake, .5); } else SFX.no(); }; $('gust').addEventListener('pointerdown', e => { e.preventDefault(); doGust(); }); $('gust').onmousedown = e => e.preventDefault(); $('gust').onclick = e => { if (!e.detail) doGust(); }; // (never keeps the focus, or the space bar would press it)
 const DIR = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
 addEventListener('keydown', e => {
-  const el = e.target.tagName; if (paused || e.ctrlKey || e.metaKey || e.altKey) return; if (e.code === 'Escape') return SHEETS.some(k => !$(k).hidden) ? away() : rest(); if (el === 'SELECT' || el === 'INPUT' || (el === 'A' && e.code === 'Enter')) return;
-  if (e.code === 'KeyM' && !e.repeat) $('bSound').click(); if (DIR[e.code] && steerable()) { input.keys.add(e.code); initAudio(); e.preventDefault(); } if (e.code !== 'Space' && (e.code !== 'Enter' || el === 'BUTTON')) return; if (el === 'BUTTON' && !['offer', 'poster', 'wait'].includes(state)) return; e.preventDefault(); if (e.repeat) return;
+  const el = e.target.tagName; if (paused || state === 'boot' || e.ctrlKey || e.metaKey || e.altKey) return; if (e.code === 'Escape') return SHEETS.some(k => !$(k).hidden) ? away() : rest(); if (el === 'SELECT' || el === 'INPUT' || (el === 'A' && e.code === 'Enter')) return;
+  if (e.code === 'KeyM' && !e.repeat) $('bSound').click(); if (DIR[e.code]) { if (steerable()) { input.keys.add(e.code); initAudio(); } if (input.keys.has(e.code)) e.preventDefault(); /* still held when the ink runs dry: the page does not scroll */ } if (e.code !== 'Space' && (e.code !== 'Enter' || el === 'BUTTON')) return; if (el === 'BUTTON' && !['offer', 'poster', 'wait'].includes(state)) return; e.preventDefault(); if (e.repeat) return;
   const idle = e.timeStamp - spaceAt > 700 && performance.now() - since > 700; spaceAt = e.timeStamp; if (state === 'ready') drift(); else if (state !== 'news') doGust(); else if (idle && $('shareBox').hidden && $('album').hidden) next();
 });
 addEventListener('keyup', e => input.keys.delete(e.code)); addEventListener('blur', () => input.keys.clear()); addEventListener('contextmenu', e => e.target.id !== 'shareImg' && e.target.tagName !== 'INPUT' && e.preventDefault());
@@ -386,6 +390,7 @@ function ladder(raw) {
 function frame(ms) {
   requestAnimationFrame(frame); const raw = Math.min(.1, (ms - prev) / 1000 || .016); prev = ms; if (paused || renderer.getContext().isContextLost()) return; if (needSize) resize(); slip = Math.max(0, slip - raw * 3); U.uSlip.value = CALM ? 0 : Math.ceil(slip * 4) * 1.7;
   let dt = raw; if (slow > 0) { slow -= raw; dt *= .25; } if (noteT < 1e8 && (noteT -= raw) <= 0) note();
+  if (onPage >= 0) { const m = onPage; onPage += raw; for (const k of [1, 3, 5, 10]) if (m < k * 60 && onPage >= k * 60) count('min-' + k); }
   // Behind a full page nothing moves: no need to draw it sixty times a second.
   if (state === 'news' || state === 'poster') { if ((still += raw) > 2.5 && !wantSnap) return; } else still = 0;
   time += dt; steer(); if (state === 'ready' && $('album').hidden && Math.hypot(input.x, input.z) > .25) begin();
@@ -404,7 +409,6 @@ function frame(ms) {
   U.uFog.value.set(camD * 1.7, camD * 2 + 560); world.minPx = [5, 6, 8, 10][quality]; world.shadows = quality < 3; world.update(dt, tor, time, cam, sim.x, sim.z, r, U.uFocal.value, Math.hypot(sim.vx, sim.vz)); moon(dt, r, cov, mix);
   scratch(power * (state === 'run' || front || cine ? 1 : .25), r, Math.hypot(sim.vx, sim.vz), tor.out); renderer.render(scene, cam); if (wantSnap) { wantSnap = false; snap(); }
   if ((state === 'run' || state === 'ready') && !document.hidden) ladder(raw);
-  if (onPage >= 0) { const m = onPage; onPage += dt; for (const k of [1, 3, 5, 10]) if (m < k * 60 && onPage >= k * 60) count('min-' + k); }
 }
 
 // ---------- boot ----------

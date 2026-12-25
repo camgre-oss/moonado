@@ -1,4 +1,4 @@
-# Tests and builds every push to main, then puts the web version on the gh-pages branch, which GitHub Pages serves.
+# Checks every push to main in a browser, builds it and puts the web version on the gh-pages branch, which GitHub Pages serves.
 name: Publish to GitHub Pages
 on:
   push:
@@ -9,8 +9,28 @@ permissions:
 concurrency:
   group: pages
   cancel-in-progress: true
+env:
+  LINK: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+  COUNT: ${{ vars.COUNT }} # optional: Settings > Secrets and variables > Actions > Variables
 jobs:
+  check: # nothing is published unless these pass
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        what: [flow, ads, live] # the game itself · the packages with stand-in ads · the page about to be published
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm test && npm run build
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps --only-shell chromium
+      - run: node tools/check-${{ matrix.what }}.cjs || node tools/check-${{ matrix.what }}.cjs # a second chance: the machine may have been slow
   publish:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -18,12 +38,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-        env:
-          LINK: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
-          COUNT: ${{ vars.COUNT }} # optional: Settings > Secrets and variables > Actions > Variables
+      - run: npm ci && npm run build
       - name: Update gh-pages
         run: |
           git config user.name "github-actions[bot]"
@@ -34,25 +49,23 @@ jobs:
           tree=$(git write-tree)
           if [ "$tree" = "$(git rev-parse FETCH_HEAD^{tree})" ]; then echo "Nothing new to publish"; exit 0; fi
           git push origin "$(git commit-tree "$tree" -p FETCH_HEAD -m "Publish ${GITHUB_SHA::7}")":refs/heads/gh-pages
-  check: # opens the published page in a browser and plays a run
+  live: # opens the published page and plays a run
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps --only-shell chromium
       - name: Wait for the new version to be live
         run: |
           git fetch -q --depth=1 origin gh-pages
           want=$(git show FETCH_HEAD:index.html | sha256sum)
           for i in $(seq 60); do
-            if [ "$(curl -fsSL "$SITE?check=$i" | sha256sum)" = "$want" ]; then echo "Live after $i tries"; exit 0; fi
+            if [ "$(curl -fsSL "$LINK?check=$i" | sha256sum)" = "$want" ]; then echo "Live after $i tries"; exit 0; fi
             sleep 10
           done
           echo "The new version is not live after ten minutes"; exit 1
-      - run: node tools/check-live.cjs "$SITE"
+      - run: node tools/check-live.cjs "$LINK"

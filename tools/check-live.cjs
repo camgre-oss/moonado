@@ -1,7 +1,7 @@
-// Opens the published pages in a real browser and plays for a moment.   node tools/check-live.cjs https://camgre-oss.github.io/moonado/
-const assert = require('assert'), B = require('./browser.cjs'), site = (process.argv[2] || '').replace(/\/?$/, '/');
+// Opens the three pages of the web version in a real browser and plays for a moment: dist/web, or the address you give.   node tools/check-live.cjs https://camgre-oss.github.io/moonado/
+const assert = require('assert'), B = require('./browser.cjs');
 (async () => {
-  if (!/^https?:/.test(site)) throw new Error('Which address?   node tools/check-live.cjs https://…/'); const browser = await B.launch(); let bad = 0;
+  const site = process.argv[2] ? process.argv[2].replace(/\/?$/, '/') : (await B.serve('dist/web')).url, browser = await B.launch(); let bad = 0;
   const visit = async (name, path, test) => {
     const c = await browser.newContext({ viewport: { width: 420, height: 640 }, locale: 'en-US' }), p = await c.newPage(), errs = [], T = Date.now(), text = id => p.textContent('#' + id); B.watch(p, errs); p.setDefaultTimeout(15000);
     p.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); else if (!r.url().startsWith(site) && !/^(data|blob):/.test(r.url())) errs.push('asks another site: ' + r.url()); }); p.on('requestfailed', r => errs.push('failed: ' + r.url()));
