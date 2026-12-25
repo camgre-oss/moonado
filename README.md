@@ -6,7 +6,9 @@
 
 A 3D game for the browser, on phones and computers, in English, Spanish and Portuguese.
 
-**Play: https://camgre-oss.github.io/moonado/**
+**Play: https://camgre-oss.github.io/moonado/** · [en español](https://camgre-oss.github.io/moonado/es/) · [em português](https://camgre-oss.github.io/moonado/pt/)
+
+Write the name of your town and it goes on the paper, on the map and on the clipping you share. A link such as [`?t=Teruel`](https://camgre-oss.github.io/moonado/es/?t=Teruel) starts there.
 
 ## Run it on your computer
 
@@ -30,12 +32,18 @@ Then open http://localhost:8123. The local version shows pretend ads, so you can
 | `npm test` | Checks the translations and has bots play until they have caught three Moons |
 | `npm run check` | Plays the real game in a browser and tries every ad SDK with stand-ins (build first; needs [Playwright](https://playwright.dev)) |
 | `npm run vendor` | Rebuilds the trimmed three.js |
+| `npm run trailers -- es` | Makes a video in `media/`: `es`, `en`, `pt` (vertical), `wide` or `tall` (for portals). Needs ffmpeg and Playwright |
+| `npm run screens -- folder` | Pictures of every screen |
 
 `npm run build` makes four versions: `web` (this page or your own domain), `crazygames-basic` (no ads), `crazygames` and `poki`.
 
 For your own domain with Google ads, set `LINK=https://your-domain/` and `ADSENSE=ca-pub-…` before building.
 
 Every push to `main` publishes the `web` version to GitHub Pages.
+
+## A clip about your town
+
+On GitHub, open **Actions > Town clip > Run workflow**, type a town and wait about ten minutes: the video is at the bottom of the page of the finished run. On your computer: `TOWN=Teruel npm run trailers -- es`.
 
 ## Where things are
 

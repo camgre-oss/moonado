@@ -111,7 +111,7 @@ let cur = 'en', place = 'Moo', D; const print = () => { D = JSON.parse(JSON.stri
 export const setLang = l => { cur = L[l] ? l : 'en'; document.documentElement.lang = cur; print(); };
 export const setTown = s => { place = s || 'Moo'; print(); }, theTown = () => place;
 export const lang = () => cur;
-export const detect = () => { for (const l of navigator.languages || [navigator.language || 'en']) { const k = l.slice(0, 2).toLowerCase(); if (L[k]) return k; } return 'en'; };
+export const detect = first => { for (const l of [first || 'x', ...(first ? [] : navigator.languages || [navigator.language || 'en'])]) { const k = l.slice(0, 2).toLowerCase(); if (L[k]) return k; } return 'en'; };
 export const t = (path, v) => { let s = path.split('.').reduce((o, k) => o?.[k], D); if (typeof s === 'string' && v) for (const k in v) s = s.replaceAll(`{${k}}`, v[k]); return s; };
 export const nameOf = (type, n = 1) => t('t.' + type).split('|')[n === 1 ? 0 : 1];
 export const cap = s => s.charAt(0).toUpperCase() + s.slice(1);

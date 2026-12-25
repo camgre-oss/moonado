@@ -275,7 +275,7 @@ $('townBox').firstElementChild.onsubmit = e => { e.preventDefault(); away(); ren
 const ROAD = ['🐔', '🐮', '🚗', '🏠', '🏢', '🏙️', '🌙'];
 const dateLine = (day, year = true) => new Date(day.id / 1e4 | 0, (day.id / 100 | 0) % 100 - 1, day.id % 100).toLocaleDateString(lang(), { weekday: 'long', day: 'numeric', month: 'long', ...(year && { year: 'numeric' }) });
 async function shareText() {
-  const url = await Ads.link({ ...(last.daily && { d: last.day.n, c: last.money }), t: S.town }).catch(() => '');
+  const url = await Ads.link({ ...(last.daily && { d: last.day.n, c: last.money }), t: S.town }, lang()).catch(() => '');
   return [`«${last.line}»`, `Moonado${last.daily ? ', ' + t('dailyDone', { n: last.day.n }).toLowerCase() : ''}. ${t('damages')}: ${money(last.money)}.`, ROAD.map((c, i) => i <= last.cat ? c : '▫️').join('') + (last.lasso > 2 ? ` ➰×${last.lasso}` : ''), url].filter(Boolean).join('\n');
 }
 async function copy() {
@@ -326,7 +326,7 @@ $('moonBtn').onclick = () => { if (state !== 'poster') return; show('poster', fa
 // A tap meant for the last screen does not press something on the new one.
 addEventListener('click', e => { if (e.isTrusted && performance.now() - since < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
 // The same game in two tabs: the newest save wins.
-addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; load(e.newValue); setLang(S.lang || detect()); name(); $('lang').value = lang(); setSound(S.sound); Ads.sound(S.sound); pens(); texts(); if (front) newRun(false, true); else if (state === 'news') shop(); });
+addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; load(e.newValue); setLang(S.lang || detect(Ads.lang)); name(); $('lang').value = lang(); setSound(S.sound); Ads.sound(S.sound); pens(); texts(); if (front) newRun(false, true); else if (state === 'news') shop(); });
 document.querySelectorAll('.close').forEach(b => { b.onclick = away; }); $('shareBox').onclick = e => { if (e.target.id === 'shareBox') away(); }; document.querySelectorAll('.pen-btn').forEach(b => { b.dataset.pen ||= 'under'; });
 
 // ---------- input ----------
@@ -407,9 +407,9 @@ function frame(ms) {
 // ---------- boot ----------
 (async () => {
   await Ads.init({ pause() { paused = true; show('adWait'); }, mute() { holdSound(true); }, resume() { paused = false; show('adWait', false); holdSound(false); prev = performance.now(); window.focus(); }, site: siteMute, late: double });
-  load(Ads.store.get(KEY)); setLang(S.lang || detect()); $('lang').value = lang(); setSound(S.sound); Ads.sound(S.sound); await readDare().catch(() => {});
+  load(Ads.store.get(KEY)); setLang(S.lang || detect(Ads.lang)); $('lang').value = lang(); setSound(S.sound); Ads.sound(S.sound); await readDare().catch(() => {});
   try { await Promise.race([Promise.all(['20px Mast', '20px Head', '20px Txt', 'italic 20px Txt', 'bold 20px Txt', '20px Pen'].map(f => document.fonts.load(f, 'Moo'))), new Promise(r => setTimeout(r, 2500))]); } catch {}
   const pr = window.MOONADO?.privacy; if (pr) { $('priv').href = pr; show('priv'); if (Ads.platform !== 'adsense') $('move').after($('priv')); }
   resize(); texts(); newRun(false, true); doodle(); Ads.loaded(); requestAnimationFrame(frame); $('boot').className = 'off';
-  window.__game = { S, input, newRun, renderer, world, ink, tor, get sim() { return sim; }, get state() { return state; }, get q() { return quality; }, get run() { return run; }, get cine() { return cine; }, cut() { tk = 0; camD = (17 + sim.r * 6.4) * (W < H ? Math.min(1.42, Math.sqrt(H / W)) : 1); }, set quality(v) { quality = v; resize(); } };
+  window.__game = { S, input, newRun, renderer, scene, cam, world, ink, tor, get sim() { return sim; }, get state() { return state; }, get q() { return quality; }, get run() { return run; }, get cine() { return cine; }, cut() { tk = 0; camD = (17 + sim.r * 6.4) * (W < H ? Math.min(1.42, Math.sqrt(H / W)) : 1); }, set quality(v) { quality = v; resize(); } };
 })();

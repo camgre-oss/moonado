@@ -1,0 +1,39 @@
+# Makes the vertical trailer with the name of any town in it, for local groups and newspapers.
+# On GitHub: Actions > Town clip > Run workflow. The video is at the bottom of the page of the finished run.
+name: Town clip
+on:
+  workflow_dispatch:
+    inputs:
+      town:
+        description: Town (leave empty for the general trailer)
+        required: false
+      language:
+        description: Language, or a version without words for game portals (wide, tall)
+        type: choice
+        options: [es, en, pt, wide, tall]
+        default: es
+      address:
+        description: Address on the last frame
+        default: camgre-oss.github.io/moonado
+permissions:
+  contents: read
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium && sudo apt-get install -y -q ffmpeg
+      - run: rm -f media/*.mp4 && node tools/trailers.mjs "$LANGUAGE"
+        env:
+          TOWN: ${{ inputs.town }}
+          LANGUAGE: ${{ inputs.language }}
+          LINK: ${{ inputs.address }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: media/*.mp4
+          archive: false
+          retention-days: 30

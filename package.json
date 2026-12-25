@@ -12,7 +12,9 @@
     "build": "node tools/build.mjs",
     "vendor": "node tools/vendor.mjs",
     "test": "node tools/check-i18n.mjs && node tools/balance.mjs check",
-    "check": "node tools/check-flow.cjs && node tools/check-ads.cjs"
+    "check": "node tools/check-flow.cjs && node tools/check-ads.cjs",
+    "trailers": "node tools/trailers.mjs",
+    "screens": "node tools/screens.cjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

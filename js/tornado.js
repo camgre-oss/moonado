@@ -6,7 +6,7 @@ export const funnelH = r => 9 + r * 2.9;
 // Radius of the funnel at height t (0..1): narrow foot, wide mouth.
 export const funnelR = (r, t) => r * (.34 + .3 * t + 1.12 * t ** 2.2);
 
-const vert = `attribute vec4 aK;uniform float uT,uR,uH,uOut,uWild;uniform vec2 uLean;varying float vB,vS,vQ;
+const vert = `attribute vec4 aK;uniform float uT,uR,uH,uOut,uWild,uBold;uniform vec2 uLean;varying float vB,vS,vQ;
 float fr(float t){return uR*(.34+.3*t+1.12*pow(t,2.2));}
 vec3 P(float s){
   float k=aK.x,q=aK.y,b=uBoil*2.4,a,r,y;vec3 p;
@@ -27,7 +27,7 @@ void main(){
   vec2 a=A.xy/A.w*uRes*.5,d=B.xy/B.w*uRes*.5-a;float L=length(d);d=L>.001?d/L:vec2(1.,0.);
   vec4 c=modelViewMatrix*vec4(0.,p.y,0.,1.);vec4 m=modelViewMatrix*vec4(p,1.);vB=smoothstep(-.35,.35,(m.z-c.z)/max(fr(clamp(p.y/uH,0.,1.)),.1)); // 0 behind, 1 in front
   float big=uR*uFocal/max(A.w,1.),w=clamp(big*.036,1.5,4.6)*mix(.6,1.,vB)*(.82+.3*sin(s*90.+aK.y*30.+uBoil*4.));vS=s*60.+aK.y*17.;vQ=aK.y;
-  w*=smoothstep(0.,.012,s)*smoothstep(1.,.985,s);gl_Position=A;gl_Position.xy+=vec2(-d.y,d.x)*position.y*w*uPx*.5*2./uRes*A.w;
+  w*=uBold*smoothstep(0.,.012,s)*smoothstep(1.,.985,s);gl_Position=A;gl_Position.xy+=vec2(-d.y,d.x)*position.y*w*uPx*.5*2./uRes*A.w;
 }`;
 // uOut: the pen is running out of ink and the line starts to skip.
 const frag = `varying float vB,vS,vQ;uniform float uOut;void main(){if(uOut>0.&&sin(vS*3.1)+sin(vS*7.7+uBoil*9.)*.8>2.2-uOut*2.4)discard;gl_FragColor=vec4(mix(uPen2,penInk(vQ),vB),1.);}`;
@@ -39,7 +39,7 @@ export class Tornado {
     const S = []; for (let i = 0; i < 6; i++) S.push([0, i / 6 + .03, 12 - i * 1.2, 260]); S.push([1, .1, 1.5, 300], [1, .6, 1.15, 230], [2, .2, 1.4, 220]);
     const pos = [], K = [], ix = []; for (const [k, q, turns, n] of S) for (let i = 0; i <= n; i++) { const v = pos.length / 3; for (const e of [-1, 1]) { pos.push(i / n, e, 0); K.push(k, q, turns, .4 / n); } if (i < n) ix.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('aK', new T.Float32BufferAttribute(K, 4)); g.setIndex(ix);
-    this.u = { uT: { value: 0 }, uR: { value: 1 }, uH: { value: 10 }, uOut: { value: 0 }, uWild: { value: 0 }, uLean: { value: this.lean } };
+    this.u = { uT: { value: 0 }, uR: { value: 1 }, uH: { value: 10 }, uOut: { value: 0 }, uWild: { value: 0 }, uBold: { value: 1 }, uLean: { value: this.lean } };
     this.m = new T.Mesh(g, shader(vert, frag, this.u, { transparent: true, depthWrite: false, side: T.DoubleSide })); this.m.frustumCulled = false; this.m.renderOrder = 6; this.g.add(this.m);
     // White paper behind the scribble, so it stands out on a busy page. Only the far wall: what is caught inside stays on top.
     const f = new T.PlaneGeometry(1, 1, 28, 14); f.translate(.5, .5, 0);
