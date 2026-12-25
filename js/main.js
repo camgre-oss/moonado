@@ -337,7 +337,8 @@ document.querySelectorAll('.close').forEach(b => { b.onclick = away; }); $('shar
 
 // ---------- input ----------
 const steerable = () => (state === 'run' || state === 'ready') && $('album').hidden && $('townBox').hidden, stick = $('stick'), GL = $('gl');
-GL.addEventListener('pointerdown', e => { initAudio(); if (!steerable()) return; if (input.id !== null) { input.next = { id: e.pointerId, x: e.clientX, y: e.clientY }; return doGust(); } input.id = e.pointerId; input.ox = e.clientX; input.oy = e.clientY; input.jx = input.jz = 0; try { GL.setPointerCapture(e.pointerId); } catch {} });
+const thumb = e => { initAudio(); if (!steerable()) return; if (input.id !== null) { input.next = { id: e.pointerId, x: e.clientX, y: e.clientY }; return doGust(); } input.id = e.pointerId; input.ox = e.clientX; input.oy = e.clientY; input.jx = input.jz = 0; try { GL.setPointerCapture(e.pointerId); } catch {} };
+GL.addEventListener('pointerdown', thumb); $('play').addEventListener('pointerdown', thumb); // a thumb may go down on Play and drag at once
 addEventListener('pointermove', e => {
   if (front) aim(e); if (e.pointerId === input.next?.id) { input.next.x = e.clientX; input.next.y = e.clientY; } if (e.pointerId !== input.id) return; const R = 58; let dx = e.clientX - input.ox, dy = e.clientY - input.oy; const d = Math.hypot(dx, dy); if (d > R) { input.ox += dx * (1 - R / d); input.oy += dy * (1 - R / d); dx *= R / d; dy *= R / d; }
   if (d <= 6) { input.jx = input.jz = 0; stick.lastElementChild.style.transform = ''; } else { input.jx = dx / R * 1.25; input.jz = dy / R * 1.25; stick.hidden = false; stick.style.transform = `translate(${input.ox}px,${input.oy}px)`; stick.lastElementChild.style.transform = `translate(${dx}px,${dy}px)`; }
@@ -417,7 +418,7 @@ function frame(ms) {
   load(Ads.store.get(KEY)); setLang(S.lang || detect(Ads.lang)); $('lang').value = lang(); setSound(S.sound); Ads.sound(S.sound); await readDare().catch(() => {});
   try { await Promise.race([Promise.all(['20px Mast', '20px Head', '20px Txt', 'italic 20px Txt', 'bold 20px Txt', '20px Pen'].map(f => document.fonts.load(f, 'Moo'))), new Promise(r => setTimeout(r, 2500))]); } catch {}
   const pr = window.MOONADO?.privacy; if (pr) { $('priv').href = pr; show('priv'); if (Ads.platform !== 'adsense') $('move').after($('priv')); }
-  resize(); texts(); newRun(false, true); doodle(); Ads.loaded(); requestAnimationFrame(frame); $('boot').className = 'off';
+  resize(); texts(); newRun(false, true); since = 0; /* no screen before this one: the first tap counts */ doodle(); Ads.loaded(); requestAnimationFrame(frame); $('boot').className = 'off';
   { const n = today().n, d = S.born ? n - S.born : 0; count(location.pathname, true); if (d > 0) count(d === 1 || d === 7 ? 'day-' + d : 'day-later'); if (!S.born) { S.born = n; save(); } }
   window.__game = { S, input, newRun, renderer, scene, cam, world, ink, tor, get sim() { return sim; }, get state() { return state; }, get q() { return quality; }, get run() { return run; }, get cine() { return cine; }, cut() { tk = 0; camD = (17 + sim.r * 6.4) * (W < H ? Math.min(1.42, Math.sqrt(H / W)) : 1); }, set quality(v) { quality = v; resize(); } };
 })();
