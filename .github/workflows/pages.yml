@@ -34,3 +34,25 @@ jobs:
           tree=$(git write-tree)
           if [ "$tree" = "$(git rev-parse FETCH_HEAD^{tree})" ]; then echo "Nothing new to publish"; exit 0; fi
           git push origin "$(git commit-tree "$tree" -p FETCH_HEAD -m "Publish ${GITHUB_SHA::7}")":refs/heads/gh-pages
+  check: # opens the published page in a browser and plays a run
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Wait for the new version to be live
+        run: |
+          git fetch -q --depth=1 origin gh-pages
+          want=$(git show FETCH_HEAD:index.html | sha256sum)
+          for i in $(seq 60); do
+            if [ "$(curl -fsSL "$SITE?check=$i" | sha256sum)" = "$want" ]; then echo "Live after $i tries"; exit 0; fi
+            sleep 10
+          done
+          echo "The new version is not live after ten minutes"; exit 1
+      - run: node tools/check-live.cjs "$SITE"

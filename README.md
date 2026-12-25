@@ -31,6 +31,7 @@ Then open http://localhost:8123. The local version shows pretend ads, so you can
 | `npm run build` | Creates `dist/` with one folder and one zip per destination |
 | `npm test` | Checks the translations and has bots play until they have caught three Moons |
 | `npm run check` | Plays the real game in a browser and tries every ad SDK with stand-ins (build first; needs [Playwright](https://playwright.dev)) |
+| `node tools/check-live.cjs <address>` | Opens a published copy and plays a run. GitHub does this after every publish |
 | `npm run vendor` | Rebuilds the trimmed three.js |
 | `npm run trailers -- es` | Makes a video in `media/`: `es`, `en`, `pt` (vertical), `wide` or `tall` (for portals). Needs ffmpeg and Playwright |
 | `npm run screens -- folder` | Pictures of every screen |
