@@ -36,11 +36,13 @@ The local version shows pretend ads, so you can try the rewards.
 | `npm install` | Tools for building (only needed once) |
 | `npm run build` | Creates `dist/` with one folder and one zip per destination |
 | `npm test` | Checks the translations and has bots play until they have caught three Moons |
-| `npm run check` | Plays the real game in a browser, tries every ad SDK with stand-ins and opens the web version (build first; needs [Playwright](https://playwright.dev)) |
-| `node tools/check-live.cjs <address>` | Opens a published copy and plays a run |
 | `npm run vendor` | Rebuilds the trimmed three.js |
-| `npm run trailers -- es` | Makes a video in `media/`: `es`, `en`, `pt` (vertical), `wide` or `tall` (for portals). Needs ffmpeg and Playwright |
-| `npm run screens -- folder` | Pictures of every screen |
+| `npm run check` | Plays the real game in a browser, tries every ad SDK with stand-ins and opens the web version (build first) |
+| `node tools/check-live.cjs <address>` | Opens a published copy and plays a run |
+| `npm run trailers -- es` | Makes a video in `media/`: `es`, `en`, `pt` (vertical), `wide` or `tall` (for portals) |
+| `npm run screens -- dist/screens` | Pictures of every screen, in that folder |
+
+The last four need [Playwright](https://playwright.dev) once: `npm install --no-save playwright@1.63.0 && npx playwright install chromium`. The videos also need [ffmpeg](https://ffmpeg.org).
 
 `npm run build` makes four versions: `web` (this page or your own domain), `crazygames-basic` (no ads), `crazygames` and `poki`.
 
