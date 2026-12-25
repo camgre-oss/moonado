@@ -8,4 +8,4 @@ http.createServer((req, res) => {
   if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
   if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
   fs.readFile(file, (err, data) => err ? res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found') : res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }).end(data));
-}).on('error', e => { if (e.code !== 'EADDRINUSE') throw e; console.log(`${here} is already in use. If Moonado is open in another window, that is the one: just go there.`); open(); }).listen(port, () => { console.log(`Moonado: ${here}`); open(); });
+}).on('error', e => { if (e.code !== 'EADDRINUSE') throw e; console.log(`${here} is already in use. If Moonado is open in another window, that is the one: just go there.`); open(); }).listen(port, 'localhost', () => { console.log(`Moonado: ${here}`); open(); });

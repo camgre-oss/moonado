@@ -2,6 +2,12 @@
 rem Double-click this file on Windows to play the copy on this computer.
 title Moonado
 cd /d "%~dp0"
+if not exist tools\serve.mjs (
+  echo Faltan archivos. Si descargaste un zip, extrae todo y abre play.cmd desde la carpeta nueva.
+  echo Files are missing. If you downloaded a zip, extract all of it and open play.cmd from the new folder.
+  pause
+  exit /b 1
+)
 where node >nul 2>nul
 if errorlevel 1 (
   echo Falta Node.js. Instala la version LTS de https://nodejs.org y vuelve a abrir este archivo.

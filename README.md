@@ -14,13 +14,19 @@ Write the name of your town and it goes on the paper, on the map and on the clip
 
 You need [Node.js](https://nodejs.org) 20 or newer.
 
+On Windows, with [GitHub Desktop](https://desktop.github.com): press **Code > Open with GitHub Desktop** on this page and clone it, then **Repository > Show in Explorer** and double-click `play.cmd`. It opens the game in your browser.
+
+With a terminal, on any system:
+
 ```
 git clone https://github.com/camgre-oss/moonado
 cd moonado
 npm start
 ```
 
-Then open http://localhost:8123. On Windows you can double-click `play.cmd` instead of `npm start`. The local version shows pretend ads, so you can try the rewards.
+Then open http://localhost:8123.
+
+The local version shows pretend ads, so you can try the rewards.
 
 ## Commands
 
