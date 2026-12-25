@@ -2,7 +2,9 @@
 
 ![Moonado](media/cover.jpg)
 
-**Start with a chicken. Finish with the Moon.** A 3D tornado game that runs in the browser, on phones and computers, in English, Spanish and Portuguese.
+**Lasso the Moon.** You are a scribble that gets loose on the front page of the local paper. The line you draw stays wet for a moment: close a loop and you swallow everything inside. Start with hens, move up to houses, finish with the Moon.
+
+A 3D game for the browser, on phones and computers, in English, Spanish and Portuguese.
 
 **Play: https://camgre-oss.github.io/moonado/**
 
@@ -16,7 +18,7 @@ cd moonado
 npm start
 ```
 
-Then open http://localhost:8123. The local version shows simulated ads, so you can try the rewards.
+Then open http://localhost:8123. The local version shows pretend ads, so you can try the rewards.
 
 ## Commands
 
@@ -25,7 +27,8 @@ Then open http://localhost:8123. The local version shows simulated ads, so you c
 | `npm start` | Local server |
 | `npm install` | Tools for building (only needed once) |
 | `npm run build` | Creates `dist/` with one folder and one zip per destination |
-| `npm test` | Checks the translations and lets a bot play 20 runs |
+| `npm test` | Checks the translations and has bots play until they have caught three Moons |
+| `npm run check` | Plays the real game in a browser and tries every ad SDK with stand-ins (build first; needs [Playwright](https://playwright.dev)) |
 | `npm run vendor` | Rebuilds the trimmed three.js |
 
 `npm run build` makes four versions: `web` (this page or your own domain), `crazygames-basic` (no ads), `crazygames` and `poki`.
@@ -38,7 +41,9 @@ Every push to `main` publishes the `web` version to GitHub Pages.
 
 - `js/data.js`: balance, prices, upgrades and objects
 - `js/sim.js`: the rules, without graphics
-- `js/world.js`, `js/tornado.js`, `js/models.js`: graphics
+- `js/print.js`: the inks, dots and outlines everything is printed with
+- `js/pen.js`, `js/tornado.js`, `js/doodle.js`: everything drawn in biro
+- `js/models.js`, `js/world.js`, `js/moon.js`: the town and the Moon
 - `js/ads.js`: ads for each platform
 - `js/i18n.js`: texts
 
@@ -46,4 +51,4 @@ Every push to `main` publishes the `web` version to GitHub Pages.
 
 © 2026 camgre-oss. All rights reserved: the code is public so that the page can be hosted here, not for reuse.
 
-Bundled: [three.js](js/vendor/LICENSE-three.txt) (MIT) and [Barlow Condensed](fonts/LICENSE-Barlow.txt) (SIL Open Font License).
+Bundled: [three.js](js/vendor/LICENSE-three.txt) (MIT) and four typefaces under the SIL Open Font License: [Holtwood One SC](fonts/LICENSE-holtwood-one-sc.txt), [League Gothic](fonts/LICENSE-league-gothic.txt), [Old Standard TT](fonts/LICENSE-old-standard-tt.txt) and [Covered By Your Grace](fonts/LICENSE-covered-by-your-grace.txt).

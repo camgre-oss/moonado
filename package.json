@@ -1,15 +1,18 @@
 {
   "name": "moonado",
-  "version": "1.0.0",
-  "description": "Start with a chicken. Finish with the Moon. A 3D tornado game for the browser.",
+  "version": "2.0.0",
+  "description": "You are a scribble on the local paper. Lasso the hens, then the houses, then the Moon. A 3D game for the browser.",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node tools/serve.mjs",
     "build": "node tools/build.mjs",
     "vendor": "node tools/vendor.mjs",
-    "test": "node tools/check-i18n.mjs && node tools/balance.mjs 0.5 20"
+    "test": "node tools/check-i18n.mjs && node tools/balance.mjs check",
+    "check": "node tools/check-flow.cjs && node tools/check-ads.cjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

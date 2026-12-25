@@ -3,84 +3,83 @@
 <head>
 <meta charset="utf-8">
 <title>Moonado</title>
-<meta name="claude:search" content="Moonado is a 3D arcade game in the browser. You drag a tornado across a low-poly county, swallow chickens, cows, cars, houses and skyscrapers, buy storm upgrades between runs and try to swallow the Moon. Styled as a breaking-news weather broadcast. Similar to hole.io, Katamari and short-run incremental games.">
-<meta name="description" content="Start with a chicken. Finish with the Moon. Free tornado game, no download.">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#2f8f96">
+<meta name="claude:search" content="Moonado is a 3D arcade game in the browser that looks like a newspaper somebody has scribbled on. You drag a ballpoint tornado across a printed county: touch things to swallow them, draw a closed loop to lasso everything inside, and grow from hens to skyscrapers until you can lasso the Moon. Pink newsprint, halftone, blue pen. Similar to hole.io and Katamari, with upgrades between runs.">
+<meta name="description" content="You are a scribble on the local paper. Lasso the hens, then the houses, then the Moon. Free, no download.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5b3bb">
 <link rel="stylesheet" href="css/style.css">
 <!--HEAD-->
 </head>
 <body>
 <canvas id="gl" aria-label="Moonado"></canvas>
 <div id="pops" aria-hidden="true"></div>
-<div id="stick" hidden><i></i></div>
+<div id="stick" data-pen="ring" hidden><i></i></div>
+<div id="balloon" hidden><p></p></div>
 
 <div id="hud" hidden>
-  <div class="row">
-    <div class="slab cash"><span class="live" data-t="live"></span><b id="cash">$0</b></div>
-    <div class="slab clock" id="clockBox"><b id="clock">30</b></div>
-  </div>
-  <div class="grow">
-    <span class="f" id="f0">F0</span>
-    <div class="bar"><i id="bar"></i><span id="nextTxt"></span></div>
-    <span class="f nx" id="f1">F1</span>
-    <img id="nextImg" alt="">
-  </div>
-  <div id="combo"><b id="comboN"></b> <span data-t="combo"></span></div>
+  <div id="tube"><svg viewBox="0 0 34 14" aria-hidden="true"><path d="M1 7 13 3.500V10.500zM13 1.500H34V12.500H13z"/></svg><span><i id="ink"></i></span><b id="clock">30</b><div id="mute"></div></div>
+  <div class="row"><p class="cash"><span data-t="damages"></span><b id="cash">$0</b></p><ol id="list" aria-hidden="true"></ol></div>
   <div id="target" hidden></div>
 </div>
-<button id="gust" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 15h19a5 5 0 1 0-5-5M6 21h26a5 5 0 1 1-5 5M6 27h13a4 4 0 1 1-4 4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg><span data-t="gust"></span></button>
+<button id="gust" hidden><span class="disc" data-pen="ring"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 9c9-4 24-3 24 2 0 6-21 6-21 11 0 4 15 4 15 8 0 3-7 3-7 6"/></svg><i></i></span><b data-t="gust"></b></button>
 <div id="shout" aria-live="polite"></div>
+<div id="note" hidden></div>
 
 <section id="title" hidden>
-  <h1><span>MOO</span><span>NADO</span></h1>
-  <p data-t="tagline"></p>
-  <div id="drag"><svg viewBox="0 0 120 40" aria-hidden="true"><path d="M14 20h92M24 10 14 20l10 10M96 10l10 10-10 10" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><b id="startTxt"></b></div>
+  <header class="mast"><p class="date"><span class="dateline"></span><span data-t="forecast"></span></p>
+    <h1 class="logo" aria-label="Moonado"><span class="moo">MOO</span><span class="was" data-pen="strike"><i data-t="paper"></i></span><span class="nado">nado</span></h1></header>
+  <p id="tag"></p>
+  <p id="startTxt"></p>
   <nav>
-    <button id="bDaily" class="btn red"><b data-t="daily"></b><small id="dailySub"></small></button>
-    <button id="bAlbum" class="btn"><b data-t="album"></b><small id="albumSub"></small></button>
-    <button id="bUp" class="btn"><b data-t="upg"></b><small id="upSub"></small></button>
+    <button id="bDaily" data-cut><b data-t="daily"></b><small id="dailySub"></small></button>
+    <button id="bUp" data-cut><b data-t="shop"></b><small id="upSub"></small></button>
+    <button id="bAlbum" data-cut><b data-t="album"></b><small id="albumSub"></small></button>
   </nav>
 </section>
-<div id="corner"><button id="bSound" class="mini"></button><select id="lang" class="mini" aria-label="Language"></select></div>
+<div id="corner"><button id="bSound"></button><a id="priv" target="_blank" rel="noopener" data-t="privacy" hidden></a><select id="lang"></select></div>
 
-<section id="extend" class="over" hidden><div class="card">
+<section id="extend" class="over" hidden><div class="slip" data-cut>
   <h2 data-t="extTitle"></h2><p id="extGoal"></p>
-  <button id="extYes" class="btn red big"><svg class="play" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg><b data-t="extBtn"></b></button>
-  <button id="extNo" class="link" data-t="extNo"></button><i id="extBar"></i>
+  <div class="coupon"><b data-t="extCoupon"></b><p data-t="extSub"></p></div>
+  <div class="pair"><button id="extNo" data-pen="fill"><span data-t="extNo"></span></button><button id="extYes" class="ad" data-pen="fill"><svg viewBox="0 0 26 20" aria-hidden="true"><path class="scr" d="M1.500 2h23v16h-23z"/><path class="tri" d="M10 6l7 4-7 4z"/></svg><span data-t="extBtn"></span></button></div><i id="extBar"></i>
 </div></section>
 
 <section id="news" class="over" hidden>
-  <div class="paper">
-    <div class="story">
-      <div class="photo"><canvas id="photo" width="1080" height="800"></canvas><span class="strap" id="strap"></span></div>
-      <h2 id="headline"></h2>
-      <div class="stats" id="stats"></div>
-      <div class="acts"><button id="x2" class="btn yellow"><svg class="play" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg><b id="x2t"></b></button><button id="bShare" class="btn"><b data-t="share"></b></button></div>
+  <article id="page">
+    <header class="mast small"><p class="date"><span class="dateline"></span><span data-t="price"></span></p><div class="logo" aria-hidden="true"><span class="moo">MOO</span><span class="nado">nado</span></div></header>
+    <div class="cols">
+      <div class="lead">
+        <h2 id="headline"></h2><p id="deck"></p>
+        <figure><canvas id="photo" width="960" height="640"></canvas><figcaption data-t="caption"></figcaption></figure>
+        <div class="facts"><dl id="stats"></dl><figure class="map"><canvas id="map" width="240" height="240"></canvas><figcaption data-t="map"></figcaption></figure></div>
+        <div class="coupon row2" id="x2box"><b data-t="x2Coupon"></b><p id="x2sub"></p><button id="x2" class="ad" data-pen="fill"><svg viewBox="0 0 26 20" aria-hidden="true"><path class="scr" d="M1.500 2h23v16h-23z"/><path class="tri" d="M10 6l7 4-7 4z"/></svg><span id="x2t"></span></button></div>
+        <p class="brief"><b data-t="briefs"></b> <span id="brief"></span></p>
+      </div>
+      <div class="ads"><h3><span data-t="shop"></span><small><span data-t="purse"></span> <b id="bank"></b></small></h3><div id="ups"></div></div>
     </div>
-    <div class="shop">
-      <div class="bank"><span data-t="upg"></span><b id="bank"></b></div>
-      <div id="ups"></div>
-      <div class="acts"><button id="bHome" class="btn"><b data-t="home"></b></button><button id="again" class="btn red big"><b data-t="again"></b></button></div>
-    </div>
-  </div>
+    <footer><button id="bHome" class="pen-btn" data-t="home"></button><button id="bShare" class="pen-btn" data-t="share"></button><button id="again" data-pen="fill"><span data-t="again"></span></button></footer>
+  </article>
 </section>
 
-<section id="moonWin" class="over clear" hidden><div class="win"><h2 data-t="moonT"></h2><p id="moonS"></p><button id="moonBtn" class="btn red big"><b data-t="moonBtn"></b></button></div></section>
-
-<section id="album" class="over" hidden><div class="card wide">
-  <header><h2 data-t="album"></h2><button class="btn close" data-t="back"></button></header>
-  <div class="scrolly"><div id="cards"></div><h3 data-t="skins"></h3><div id="skins"></div></div>
+<section id="poster" class="over" hidden><div class="slip poster" data-cut>
+  <h2 data-t="wanted"></h2><img id="face" alt=""><h3 data-t="moon"></h3><p data-t="moonText"></p><p id="moonNew"></p><button id="moonBtn" data-pen="fill"><span data-t="moonBtn"></span></button>
 </div></section>
 
-<section id="shareBox" class="over" hidden><div class="card">
-  <img id="shareImg" alt="Moonado"><p id="shareNote" data-t="save"></p>
-  <div class="acts"><button class="btn close" data-t="back"></button><button id="copy" class="btn red"><b data-t="copy"></b></button></div>
+<section id="album" class="over" hidden><div class="sheet">
+  <header><h2 data-t="album"></h2><button class="pen-btn close" data-t="back"></button></header>
+  <div id="cards"></div>
+  <h2 data-t="pens"></h2><div id="skins"></div>
+  <div id="move" hidden><h2 data-t="move"></h2><p data-t="moveText"></p><p><input id="code" spellcheck="false" autocomplete="off"><button id="bPaste" class="pen-btn" data-t="movePaste"></button></p><p id="moveNote" role="status"></p></div>
 </div></section>
 
-<div id="ticker"><b data-t="breaking"></b><div><span id="tick"></span></div></div>
+<section id="shareBox" class="over" hidden><div class="slip" data-cut>
+  <h2 data-t="shareT"></h2><img id="shareImg" alt="Moonado"><p id="shareNote" role="status" data-t="save"></p>
+  <div class="acts"><button class="pen-btn close" data-t="back"></button><button id="copy" data-pen="fill"><span data-t="copy"></span></button></div>
+</div></section>
+
+<div id="adWait" hidden><p data-t="adLoad"></p></div>
 <div id="ad" hidden><div><b data-t="adHere"></b><span id="adN">3</span><p data-t="adNote"></p></div></div>
-<div id="boot">MOONADO</div>
+<div id="boot"><p class="logo"><span class="moo">MOO</span><span class="nado">nado</span></p></div>
 <script>window.MOONADO = window.MOONADO || { platform: 'demo' };</script>
 <script type="module" src="js/main.js"></script>
 </body>

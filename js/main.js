@@ -1,241 +1,356 @@
 import * as T from './vendor/three.js';
-import { CATS, SKINS, TYPES, TYPE_IDS, UPGRADE_IDS, DAILY_LEVELS, costOf, maxLevel, statsOf } from './data.js';
+import { SKINS, TYPES, TYPE_IDS, UPGRADE_IDS, DAILY_LEVELS, costOf, maxLevel, statsOf } from './data.js';
 import { Sim } from './sim.js';
 import { World } from './world.js';
 import { Tornado, funnelH } from './tornado.js';
+import { PenLines, zigzag, DRY, WET, FLASH } from './pen.js';
+import { U, rgb, printOff } from './print.js';
+import { engraver } from './icons.js';
+import { doodle, ring } from './doodle.js';
 import { Ads } from './ads.js';
-import { SFX, initAudio, setSound, holdSound, setWind, setHeat } from './audio.js';
-import { LANGS, setLang, lang, detect, t, nameOf, money } from './i18n.js';
+import { SFX, initAudio, setSound, holdSound, siteMute, scratch, setHeat } from './audio.js';
+import { LANGS, setLang, lang, detect, t, nameOf, cap, money, num } from './i18n.js';
 
 const $ = id => document.getElementById(id), show = (id, v = true) => { $(id).hidden = !v; };
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
-const EMO = { chicken: '🐔', pumpkin: '🎃', hay: '🌾', bush: '🌿', fence: '🚧', scarecrow: '👒', mailbox: '📬', hydrant: '🧯', sheep: '🐑', pig: '🐷', cow: '🐄', tree: '🌳', lamp: '💡', tractor: '🚜', car: '🚗', bus: '🚌', billboard: '🪧', house: '🏠', silo: '🛢️', windmill: '🌬️', barn: '🏚️', shop: '🏪', church: '⛪', watertower: '🗼', apartment: '🏢', ferris: '🎡', ufo: '🛸', skyscraper: '🏙️', rocket: '🚀' };
+// Writes to the page only when something really changed.
+const put = (el, v) => { if (el._v !== v) { el._v = v; el.textContent = v; } };
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches, TOUCH = matchMedia('(pointer: coarse)').matches;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), pick = l => l[Math.floor(Math.random() * l.length)], buzz = ms => { try { if (TOUCH && S.sound) navigator.vibrate?.(ms); } catch {} };
 
 // ---------- save ----------
 const KEY = 'moonado1';
-const S = { lv: {}, bank: 0, moons: 0, runs: 0, storms: 0, best: 0, coll: {}, skin: 'dust', lang: null, sound: true, daily: { day: 0, best: 0, streak: 0 } };
+const S = { lv: {}, bank: 0, moons: 0, runs: 0, storms: 0, best: 0, coll: {}, skin: 'dust', lang: null, sound: true, daily: { day: 0, best: 0, streak: 0, top: 0 }, loops: 0 };
+const int = v => Math.min(1e60, Math.max(0, Math.floor(+v) || 0)), ints = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).map(([k, v]) => [k, int(v)]));
+// A damaged save never keeps the game from starting.
+function load(raw) {
+  let s; try { s = JSON.parse(raw || '{}') || {}; } catch { s = {}; } for (const k of ['bank', 'moons', 'runs', 'storms', 'best', 'loops']) S[k] = int(s[k]);
+  S.lv = ints(s.lv); S.coll = ints(s.coll); S.daily = { day: 0, best: 0, streak: 0, top: 0, ...ints(s.daily) }; S.skin = SKINS[s.skin] ? s.skin : 'dust'; S.lang = LANGS[s.lang] ? s.lang : null; S.sound = s.sound !== false;
+}
 const save = () => Ads.store.set(KEY, JSON.stringify(S));
-const now = new Date(), DAY = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
-const DAYN = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 11, 23)) / 864e5);
-const q = new URLSearchParams(location.search), challenge = +q.get('d') === DAYN ? Math.max(0, +q.get('c') || 0) : 0;
+// Asked every time, not once: people leave the tab open overnight. id: 20261225 · n: number of the puzzle
+const EPOCH = Date.UTC(2026, 11, 23), dayAt = n => { const d = new Date(EPOCH + n * 864e5); return { n, id: d.getUTCFullYear() * 1e4 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate() }; };
+const today = () => { const d = new Date(); return dayAt(Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - EPOCH) / 864e5)); };
+let dare = null; // { n: puzzle, money } from the link a friend sent
+async function readDare() { const n = +await Ads.param('d'), c = int(await Ads.param('c')); if (Number.isInteger(n) && n > 0 && n <= today().n + 1 && c) dare = { n, money: Math.min(c, 1e7) }; }
 
 // ---------- scene ----------
-const renderer = new T.WebGLRenderer({ canvas: $('gl'), antialias: true, alpha: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
-const scene = new T.Scene(); scene.fog = new T.Fog('#f3dc98', 60, 500);
-const cam = new T.PerspectiveCamera(55, 1, .5, 4200), world = new World(scene, touch ? 1024 : 2048), tor = new Tornado(scene);
-let W = 1, H = 1, quality = touch ? 1 : 0; const ratio = () => Math.min(devicePixelRatio || 1, [2, 1.6, 1.1, .8][quality]);
-function resize() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(ratio()); renderer.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 66 : 54; cam.updateProjectionMatrix(); }
+let renderer; const scene = new T.Scene(), cam = new T.PerspectiveCamera(55, 1, .5, 4200);
+try { renderer = new T.WebGLRenderer({ canvas: $('gl'), antialias: true, powerPreference: 'high-performance' }); } catch (e) { setLang(detect()); $('boot').innerHTML = '<p class="sorry"></p>'; $('boot').firstChild.textContent = t('nogl'); throw e; }
+const world = new World(scene), tor = new Tornado(scene), ink = new PenLines(scene, 4096, 3), rope = new PenLines(scene, 96, 7), engr = engraver(renderer, world);
+let W = 1, H = 1, quality = TOUCH ? 1 : 0; const ratio = () => Math.min(devicePixelRatio || 1, [2, 1.6, 1.1, .8][quality]);
+function resize() {
+  W = innerWidth; H = innerHeight; const k = ratio(); renderer.setPixelRatio(k); renderer.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 66 : 54; cam.updateProjectionMatrix();
+  U.uPx.value = k; U.uDot.value = 5 * k; U.uRes.value.set(W * k, H * k); U.uFocal.value = H / (2 * Math.tan(cam.fov * Math.PI / 360)); still = 0;
+}
 addEventListener('resize', resize);
 
-const icons = {};
-function makeIcons() {
-  const s = new T.Scene(), c = new T.PerspectiveCamera(30, 1, .1, 500), l = new T.DirectionalLight('#fff', 2.6), m = new T.MeshLambertMaterial({ vertexColors: true }); l.position.set(3, 5, 4); s.add(l, new T.HemisphereLight('#fff', '#b99f6a', 2));
-  renderer.setPixelRatio(1); renderer.setSize(128, 128, false); renderer.setClearColor(0, 0);
-  for (const id of TYPE_IDS) { const g = world.geo[id]; g.computeBoundingSphere(); const b = g.boundingSphere, k = new T.Mesh(g, m); s.add(k); c.position.set(b.center.x + b.radius * 2.2, b.center.y + b.radius * 1.3, b.center.z + b.radius * 3.2); c.lookAt(b.center); renderer.render(s, c); icons[id] = renderer.domElement.toDataURL(); s.remove(k); }
-}
-const MOONICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" fill="#fffbe8"/><g fill="#d9d2b8"><circle cx="17" cy="42" r="6"/><circle cx="44" cy="15" r="5"/><circle cx="47" cy="46" r="4"/></g><circle cx="24" cy="28" r="3.5" fill="#3a3440"/><circle cx="41" cy="28" r="3.5" fill="#3a3440"/><ellipse cx="32.500" cy="38" rx="4" ry="5" fill="#3a3440"/></svg>');
-
 // ---------- state ----------
-let state = 'boot', sim, daily = false, time = 0, power = 0, shake = 0, paused = false, extended = false, extT = 0, cine = 0, camD = 40, slow = 0, last = null, painted = '', shot = 0, hint = 0, doubled = false;
-const input = { x: 0, z: 0, id: null, ox: 0, oy: 0, keys: new Set() };
+// ready (waiting for the first drag) · run · offer (more ink?) · wait · cine (the Moon) · poster · out · news
+let state = 'boot', sim, run, last, town = null, edition = -1, front = false;
+let time = 0, power = 0, shake = 0, slow = 0, paused = false, still = 0, offerT = 0, shotT = 0, wantSnap = false, trail = [0, 0, 0], guide = null, hintT = 0, sayT = 0, newT = 0, camD = 40, noteT = 0, since = 0, spaceAt = 0, tk = 1, ready = true;
+const input = { x: 0, z: 0, id: null, ox: 0, oy: 0, jx: 0, jz: 0, keys: new Set() };
 
-function newRun(isDaily = false, fromTitle = false) {
-  daily = isDaily; extended = false; doubled = false; shot = 0;
-  const town = daily ? DAY : S.moons + 1, moons = daily ? 0 : S.moons;
-  sim = new Sim({ town, run: daily ? DAY : S.runs + 1, stats: statsOf(daily ? DAILY_LEVELS : S.lv, moons), moons });
-  world.palette(daily ? DAY % 4 : S.moons); const key = town + '/' + (daily ? DAY % 4 : S.moons % 4);
-  world.load(sim, painted !== key); painted = key; tor.skin(SKINS[S.skin].colors);
-  state = 'ready'; cine = 0; setHeat(0); show('news', false); show('extend', false); show('moonWin', false);
-  show('title', fromTitle); show('corner', fromTitle); show('hud', !fromTitle); show('gust', false); input.x = input.z = 0;
-  const goal = daily && Math.max(challenge, 0); show('target', !!goal); if (goal) $('target').textContent = t('beat', { n: money(goal) });
-  if (!fromTitle) shout(daily ? t('daily') : t("again"), t(touch ? 'start' : 'startK'));
-  if (fromTitle) { $('startTxt').textContent = t(touch ? 'start' : 'startK'); $('dailySub').textContent = S.daily.day === DAY ? `${t('best')} ${money(S.daily.best)}` : t('dailySub'); $('albumSub').textContent = `${Object.keys(S.coll).length}/${TYPE_IDS.length}`; $('upSub').textContent = money(S.bank); show('bUp', S.runs > 0); }
-  hud(true); tickNow = 0;
+function pens() {
+  const p = SKINS[S.skin], night = edition === 3, ink4 = night ? p.fourN : p.four; U.uPen.value.copy(rgb(p.pen[night ? 1 : 0])); U.uPen2.value.copy(U.uPen.value); U.uFour.value = ink4 ? 1 : 0;
+  if (ink4) ['uPenB', 'uPenC', 'uPenD'].forEach((u, i) => U[u].value.copy(rgb(ink4[i]))); document.documentElement.style.setProperty('--pen', p.pen[night ? 1 : 0]);
 }
-function begin() { state = 'run'; show('title', false); show('corner', false); show('hud'); show('gust', sim.st.gust > 0); $('shout').className = ''; Ads.gameplay(true); initAudio(); }
+function dress(i) { if (edition === i) return; edition = i; const e = world.palette(i), st = document.documentElement.style; for (const k in e) st.setProperty('--' + k, e[k]); document.documentElement.dataset.ed = i; document.querySelector('meta[name=theme-color]').content = e.paper; pens(); engr.clear(); }
 
-// ---------- feedback ----------
-function pop(text, cls = '', x = sim.x, y = null, z = sim.z) {
-  const v = new T.Vector3(x + (Math.random() - .5) * sim.r * 2, y ?? tor.h * .5, z).project(cam); if (v.z > 1) return;
-  const e = document.createElement('span'); e.textContent = text; e.className = cls; e.style.left = Math.max(50, Math.min(W - 50, (v.x + 1) / 2 * W)) + 'px'; e.style.top = Math.max(150, (1 - v.y) / 2 * H) + 'px';
-  const p = $('pops'); if (p.childElementCount > 12) p.firstChild.remove(); p.append(e); e.onanimationend = () => e.remove();
+function newRun(daily = false, cover = false) {
+  if (cover && dare) daily = true; const now = today(), day = daily && dare ? dayAt(dare.n) : now, moons = daily ? 0 : S.moons, seed = daily ? day.id : S.moons + 1; run = { daily, day, ranked: day.id === now.id, paid: 0, extended: false, doubled: false, shot: 0 }; front = cover; since = performance.now();
+  sim = new Sim({ town: seed, run: daily ? day.id : S.runs + 1, stats: statsOf(daily ? DAILY_LEVELS : S.lv, moons), moons });
+  dress((daily ? day.id : S.moons) % 4); world.load(sim, town !== seed); town = seed; ink.clear(); rope.clear(); U.uDryInk.value = 0; trail = [sim.x, sim.z, time]; tor.out = 0; guide = null; note(); $('pops').textContent = '';
+  state = 'ready'; still = 0; cine = null; input.jx = input.jz = 0; setHeat(0); for (const id of ['news', 'extend', 'poster', 'gust', 'target']) show(id, false); show('title', cover); show('corner', cover); show('hud', !cover); if (cover) tk = 1; horn(cover ? HOME : $('mute'));
+  const goal = daily && dare, D = S.daily; show('target', !!goal); if (goal) put($('target'), t('beat', { n: money(dare.money) })); list(); hud();
+  if (cover) { put($('startTxt'), t(TOUCH ? 'start' : 'startK')); put($('tag'), goal ? t('dare', { n: money(dare.money) }) : t('tagline')); put($('dailySub'), D.day === now.id ? `${t('best')}: ${money(D.best)}` : D.streak && D.day === dayAt(now.n - 1).id ? `${t('streak')}: ${D.streak}` : t('dailySub')); put($('albumSub'), `${Object.keys(S.coll).length} / ${TYPE_IDS.length}`); put($('upSub'), `${t('purse')}: ${money(S.bank)}`); show('bUp', S.runs > 0); }
+  else { if (daily) shout(t('daily')); note(t(TOUCH ? 'start' : 'startK')); }
 }
-function shout(a, b = '') { const e = $('shout'); e.className = ''; e.textContent = a; if (b) { const s = document.createElement('small'); s.textContent = b; e.append(s); } void e.offsetWidth; e.className = 'on'; }
-let tickNow = 0; function tick(msg) { const e = $('tick'); e.className = ''; e.textContent = msg; void e.offsetWidth; e.className = 'go'; tickNow = 6; }
-const REP = ['chicken', 'cow', 'car', 'house', 'apartment', 'skyscraper'];
-let hudCat = -1;
-function hud(force) {
-  const c = sim.cat; $('cash').textContent = money(sim.money); const s = Math.ceil(sim.time), k = $('clock'); if (k.textContent !== String(s)) { k.textContent = s; $('clockBox').classList.toggle('low', s <= 5 && state === 'run'); if (state === 'run' && s <= 5 && s > 0) SFX.tick(); }
-  $('bar').style.transform = `scaleX(${sim.progress})`; $('gust').style.setProperty('--k', 1 - sim.gustCd / sim.gustMax);
-  const on = sim.combo >= 5; $('combo').className = on ? 'on' : ''; if (on) $('comboN').textContent = 'x' + sim.combo;
-  if (force || c !== hudCat) { hudCat = c; $('f0').textContent = 'F' + c; $('f1').textContent = c < 5 ? 'F' + (c + 1) : 'F6'; $('nextTxt').textContent = c < 5 ? `${t('next')}: ${nameOf(REP[c + 1], 2)}` : t('moonNext'); $('nextImg').src = c < 5 ? icons[REP[c + 1]] : MOONICON; }
+// The mute button is always at hand: beside the ink while playing, at the top of the page afterwards.
+const horn = to => { if ($('bSound').parentElement !== to) to === HOME ? to.prepend($('bSound')) : to.append($('bSound')); }, HOME = $('corner'), MAST = document.querySelector('#page .mast');
+function begin() {
+  state = 'run'; front = false; show('title', false); show('corner', false); show('hud'); horn($('mute')); show('gust', sim.st.gust > 0); shout(''); note(); Ads.gameplay(true); initAudio();
+  // First time: a dashed loop around the nearest hens shows what the pen is for.
+  if (sim.call) return moonGuide(); if (S.loops < 1) { const L = sim.objs.filter(o => o.t === 'chicken' && Math.hypot(o.x - 12, o.z + 29) < 9); if (L.length > 3) guide = { L, R: 8, t: 0 }; }
 }
-const photo = $('photo').getContext('2d');
-function snap() { const c = renderer.domElement, a = 1080 / 800; let w = c.width, h = w / a; if (h > c.height * .86) { h = c.height * .86; w = h * a; } photo.drawImage(c, (c.width - w) / 2, Math.max(0, (c.height - h) * .55), w, h, 0, 0, 1080, 800); }
 
-const COLORS = { pumpkin: '#f0821e', hay: '#edc248', tree: '#57992f', bush: '#5c9a34', house: '#b9432f', barn: '#c9302a', car: '#3a83c9', apartment: '#d99a7c', skyscraper: '#8fb4c2', bus: '#f6b51c' };
-let gain = 0, gainT = 0;
+// ---------- pen notes, printed noises, headlines on screen ----------
+const vec = new T.Vector3(); const project = (x, y, z) => { vec.set(x, y, z).project(cam); return vec.z > 1 ? null : [(vec.x + 1) / 2 * W, (1 - vec.y) / 2 * H]; };
+const pops = [];
+function pop(text, cls, x, y, z) {
+  const p = project(x, y, z); if (!p) return; const e = document.createElement('span'), now = performance.now(); let [px, py] = p; px = clamp(px, 60, W - 60); py = clamp(py, H * .2, H - 60);
+  for (const q of pops) if (now - q.t < 700 && Math.abs(q.x - px) < 110 && Math.abs(q.y - py) < 44) py = q.y - 46; // never one on top of the other
+  pops.push({ x: px, y: py, t: now }); if (pops.length > 6) { pops.shift(); $('pops').firstChild?.remove(); }
+  e.textContent = text; e.className = cls; e.style.cssText = `left:${px}px;top:${py}px;--a:${(Math.random() - .5) * 14}deg`; e.onanimationend = () => e.remove(); $('pops').append(e);
+}
+function shout(a, b = '') { const e = $('shout'); e.className = ''; e.textContent = ''; if (!a) return; for (const [tag, s] of [['b', a], ['small', b]]) if (s) { const q = document.createElement(tag); q.textContent = s; e.append(q); } void e.offsetWidth; e.className = 'on'; }
+function note(s = '', secs = 1e9) { const e = $('note'); noteT = secs; if (s) put(e, s); e.hidden = !s; }
+
+const REP = ['chicken', 'cow', 'car', 'house', 'apartment', 'skyscraper'], nextUp = () => sim.cat < 5 ? nameOf(REP[sim.cat + 1], 2) : t('theMoon');
+let items = [];
+// What you can already swallow is printed in colour; a pen ring closes around the next thing as you grow.
+function list() {
+  const el = $('list'); el.textContent = ''; items = [...REP, 'moon'].map((id, i) => {
+    const li = document.createElement('li'), im = new Image(), on = i <= sim.cat; im.alt = ''; im.src = id === 'moon' ? engr.moon(on ? 1 : 0, 34, 102) : engr.icon(id, on ? 1 : 0, 34, 102); li.append(im); li.className = on ? 'on' : i === sim.cat + 1 ? 'next' : '';
+    if (i === sim.cat + 1) { li.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 34 34" aria-hidden="true"><path pathLength="100" d="${ring(34, 34, 1.06, 2, 2)}"/></svg>`); li.ring = li.lastChild.firstChild; }
+    el.append(li); return li;
+  });
+}
+let clockN = -1, prog = -1, inkMax = 30;
+function hud() {
+  put($('cash'), money(sim.money)); const s = Math.ceil(sim.time); inkMax = Math.max(sim.st.time, sim.time, clockN < 0 ? 0 : inkMax * .9995);
+  if (s !== clockN) { clockN = s; put($('clock'), String(s)); $('hud').classList.toggle('low', s <= 5 && state === 'run'); if (state === 'run' && s <= 5 && s > 0) SFX.tick(); $('ink').style.transform = `scaleX(${clamp(sim.time / inkMax).toFixed(3)})`; }
+  const p = Math.round(sim.progress * 100); if (p !== prog) { prog = p; const r = items[sim.cat + 1]?.ring; if (r) r.style.strokeDashoffset = 100 - p; }
+  if (sim.st.gust) { $('gust').style.setProperty('--k', (sim.gustCd / sim.gustMax).toFixed(2)); const g = !sim.gustCd; if (g && !ready && state === 'run') { SFX.ready(); $('gust').animate([{ transform: 'scale(1.18)' }, { transform: 'none' }], 240); } ready = g; }
+}
+const plus = n => { const e = $('clock'); e.classList.remove('plus'); void e.offsetWidth; e.classList.add('plus'); if (n) { const q = document.createElement('i'); q.textContent = t('secs', { n: Math.round(n) }); q.onanimationend = () => q.remove(); $('tube').append(q); } };
+
+// The picture for the front page and the clipping: the press photographer has a camera of their own, so storm and Moon are always in the frame.
+const photo = $('photo').getContext('2d'), press = new T.PerspectiveCamera(46, 1.5, .5, 4200);
+function snap() {
+  const r = sim.r, D = 19 + r * 7.2, m = world.moon.mesh, was = [m.position.clone(), m.scale.x, m.quaternion.clone()], fog = U.uFog.value.clone(); press.position.set(sim.x * .97 + D * .16, D * .36, sim.z + D * .93); look.set(press.position.x, press.position.y - 9, press.position.z - 100); press.lookAt(look); press.updateMatrixWorld();
+  if (!cine) { dir.set(.6, .5, .5).unproject(press).sub(press.position).normalize(); m.position.copy(press.position).addScaledVector(dir, 1500); m.scale.setScalar(1500 * (.1 + sim.cat * .008)); } m.quaternion.copy(press.quaternion); U.uFog.value.set(D * 1.7, D * 2 + 560);
+  world.arrange(press, sim.x, sim.z, r, 220 / (2 * Math.tan(23 * Math.PI / 180)), 0); photo.putImageData(printOff(renderer, scene, press, 960, 640, 2.9, 4.4, 46), 0, 0); world.sortT = 0; m.position.copy(was[0]); m.scale.setScalar(was[1]); m.quaternion.copy(was[2]); U.uFog.value.copy(fog); run.photo = true;
+}
+
+// ---------- what happens in the simulation ----------
+const BITS = { hay: 3, pumpkin: [2, 0], tree: [0, 1], bush: 0, house: [2, 1], barn: 2, car: [2, 1, 0], bus: [3, 0], tractor: [2, 0], shop: [1, 2], apartment: [1, 0], skyscraper: [1, 0], silo: [1, 3], church: [1, 0], billboard: [1, 2], windmill: [1, 0], chicken: 1, sheep: 1, cow: [1, 0], pig: 2 };
 function onEvents(ev) {
   for (const e of ev) {
     if (e.e === 'eat') {
-      const { o, T: K, v } = e; world.eat(o, sim.r); gain += v; SFX.pop(sim.combo, K.tier); SFX.voice(o.t);
-      if (K.tier >= 2) { world.burst(o.x, 1 + K.rad * .4, o.z, K.tier * 2, K.rad * .55, COLORS[o.t] || '#fff6df'); shake = Math.min(1, shake + K.tier * .035 * (K.tier >= sim.cat ? 1.5 : .5)); }
-      if (K.tier >= 5) slow = .07;
-      if (!S.coll[o.t]) { pop(t('new') + ' ' + nameOf(o.t), 'c'); if (sim.count > 1) tick(`${t('new')} ${nameOf(o.t)}`); } S.coll[o.t] = (S.coll[o.t] || 0) + 1;
-      if (o.gold) { shout('+' + money(v), t('golden')); world.burst(o.x, 2, o.z, 18, 2, '#ffc81e'); SFX.cat(4); }
+      const { o, T: K, v } = e, big = K.tier >= sim.cat; world.eat(o); SFX.pop(sim.combo, K.tier); SFX.voice(o.t); world.burst(o.x, .6 + K.rad * .4, o.z, 3 + K.tier * 3, .5 + K.rad * .5, BITS[o.t] ?? 1); if (big && K.tier >= 2) shake = Math.max(shake, .3 + K.tier * .08); if (K.tier >= 5) slow = .07;
+      const word = t('say.' + o.t); if (word && time > sayT && (big || K.flee) && !o.gold) { sayT = time + .45; pop(word, 'snd', o.x, 2 + K.rad, o.z); }
+      if (o.gold) { shout(t('gold'), '+' + money(v)); world.burst(o.x, 2, o.z, 18, 2, 3); SFX.cat(4); plus(3); buzz(40); }
+      else if (!S.coll[o.t] && sim.count > 1 && time > newT) { newT = time + .8; pop(`${t('fresh')}: ${nameOf(o.t)}`, 'new', o.x, 4 + K.rad, o.z); } S.coll[o.t] = (S.coll[o.t] || 0) + 1;
     } else if (e.e === 'move') world.place(e.o, 0, Math.abs(Math.sin(time * 16 + e.o.id)) * .35);
-    else if (e.e === 'block') { world.wobble(e.o); if (time > hint) { hint = time + 2.4; pop(t('needs', { c: 'F' + e.tier }), 'r', e.o.x, 6, e.o.z); } }
-    else if (e.e === 'orb') { SFX.orb(); pop(t('secs', { n: 3 }), 'c'); plus(); }
-    else if (e.e === 'cat') { shout('F' + e.c, t('secs', { n: 4 })); SFX.cat(e.c); setHeat(e.c); if (!calm) world.skyM.uniforms.flash.value = 1; shake = 1; plus(); shot = .55; if (e.c >= 4) Ads.happy(); }
-    else if (e.e === 'moon') { state = 'cine'; cine = 0; SFX.moon(); shake = 1; Ads.happy(); Ads.gameplay(false); show('hud', false); show('gust', false); }
+    else if (e.e === 'block') { world.wobble(e.o); if (time > hintT) { hintT = time + 2.6; pop(t(e.tier === sim.cat + 1 ? 'lassoIt' : 'notYet'), 'pen', e.o.x, 5, e.o.z); } }
+    else if (e.e === 'orb') { SFX.drop(); plus(2); world.burst(e.b.x, 1.5, e.b.z, 9, 1, 4); }
+    else if (e.e === 'lasso') lasso(e);
+    else if (e.e === 'cat') { world.grown(e.c, sim.x, sim.z); list(); shout(t('now', { n: nameOf(REP[e.c], 2) })); SFX.cat(e.c); setHeat(e.c); shake = 1; slow = .3; plus(4); buzz(60); if (!run.shot) shotT = .7; if (e.c >= 4) Ads.happy(); }
+    else if (e.e === 'call') { shout(t('call')); moonGuide(); SFX.cat(5); buzz([60, 40, 60]); plus(12); }
+    else if (e.e === 'moon') { state = 'cine'; cine = { t: 0, poly: e.poly }; settle(); SFX.moon(); shake = 1; buzz([80, 60, 200]); Ads.happy(); Ads.gameplay(false); note(); guide = null; for (const id of ['hud', 'gust', 'stick']) show(id, false); shout(''); }
     else if (e.e === 'end') ending();
   }
 }
-const plus = () => { const c = $('clockBox'); c.classList.add('plus'); setTimeout(() => c.classList.remove('plus'), 400); };
+function moonGuide() { note(t('callSub')); guide = { R: 0, t: 0 }; }
+function lasso({ poly, n, back, x, z, R }) {
+  U.uDryInk.value = time; if (!n) return void pop(t('miss'), 'pen', x, 2, z);
+  const w = 6 + Math.min(5, n * .2); ink.line([...poly, poly[0]], .12, time, .16, w + 2, .55, FLASH); ink.line(zigzag(poly, clamp(Math.round(R * 1.1), 7, 22)), .1, time + .06, .42, w, .3, FLASH);
+  SFX.lasso(n); buzz(20 + n * 2); if (n > 2) { pop(`×${n}`, 'pen big', x, 3 + R * .3, z); if (back) plus(back); slow = Math.max(slow, .05); shake = Math.min(1, shake + .2 + n * .02); } if (n >= 9 && !sim.call) shout(pick(t('lasso')));
+  if (n > run.shot && n > 4) { run.shot = n; shotT = .32; }
+  if (n > 2) { S.loops++; if (guide && !sim.call) { guide = null; note(t('guideOk'), 1.6); } }
+}
+// The mayor, once he is up there.
+let calmT = 0, calmN = 0;
+function balloon(dt) {
+  const at = world.mayorAt, e = $('balloon'); if (!at || !['run', 'cine'].includes(state)) { e.hidden = true; calmT = .3; return; }
+  if ((calmT -= dt) <= 0) { if (e.hidden) { const l = t('calm'); put(e.firstChild, l[calmN++ % l.length]); e.hidden = false; calmT = 2.6; } else { e.hidden = true; calmT = 4 + Math.random() * 5; } }
+  const p = !e.hidden && project(at.x, at.y, at.z); if (p) e.style.transform = `translate(${clamp(p[0], 96, W - 96).toFixed(1)}px,${clamp(p[1], H * .2, H - 90).toFixed(1)}px)`;
+}
+// A dashed loop on the ground, drawn again and again, that asks to be traced.
+function guiding(dt) {
+  if (!guide || state !== 'run' || (guide.t -= dt) > 0) return; let x, z, R = guide.R; guide.t = 1.6;
+  if (guide.L) { const L = guide.L = guide.L.filter(o => o.alive); if (L.length < 3) { guide = null; return note(); } x = L.reduce((a, o) => a + o.x, 0) / L.length; z = L.reduce((a, o) => a + o.z, 0) / L.length; R = clamp(Math.max(...L.map(o => Math.hypot(o.x - x, o.z - z))) + 2.5, 5, 9); if (Math.hypot(sim.x - x, sim.z - z) < R + 14) note(t('guide')); }
+  else { R = sim.r * 1.7; const a = Math.atan2(sim.vz, sim.vx) || 0; x = clamp(sim.x + Math.cos(a) * R, -110 + R, 110 - R); z = clamp(sim.z + Math.sin(a) * R, -720 + R, 5 - R); }
+  const n = 20, a0 = Math.atan2(sim.z - z, sim.x - x); for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283, b = a + .19, k = time + i / n * .8; ink.bit(x + Math.cos(a) * R, .1, z + Math.sin(a) * R, k, x + Math.cos(b) * R, .1, z + Math.sin(b) * R, k + .04, 4.5, .7, FLASH); }
+}
 
 // ---------- end of a run ----------
 function ending() {
-  Ads.gameplay(false); snap();
-  if (!extended && Ads.rewardedReady && sim.count > 8) { state = 'offer'; extT = 6; $('extGoal').textContent = t('extGoal', { p: Math.round(sim.progress * 100), n: sim.cat < 5 ? 'F' + (sim.cat + 1) : t('moonNext') }); show('extend'); }
-  else finish();
+  Ads.gameplay(false); note(); guide = null; if (!run.shot) wantSnap = true; SFX.dry(); settle();
+  if (!run.extended && sim.count > 8 && Ads.revive(S.runs, sim.progress)) { state = 'offer'; offerT = 8; since = performance.now(); $('extGoal').textContent = t('extGoal', { p: Math.round(sim.progress * 100), n: nextUp() }); show('extend'); $('extYes').focus({ preventScroll: true }); } else finish();
 }
+// The new ink does not start running until the player moves.
 async function extend() {
-  if (state !== 'offer') return; state = 'wait'; show('extend', false); const ok = await Ads.rewarded('extra-time');
-  if (ok) { extended = true; sim.addTime(15); state = 'run'; Ads.gameplay(true); pop(t('secs', { n: 15 }), 'c'); plus(); } else { tick(t('noad')); finish(); }
+  if (state !== 'offer') return; state = 'wait'; show('extend', false);
+  if (await Ads.rewarded()) { run.extended = true; sim.addTime(15); state = 'ready'; hud(); plus(15); shout(t('secs', { n: 15 })); note(t('go')); } else { run.noad = true; finish(); }
 }
+// Counts the run and banks the money so far. Safe to call again and again: closing the tab on the offer, during an ad or under the Moon loses nothing.
+function settle() {
+  if (!run || !sim.count) return; const { daily, day, ranked } = run, d = S.daily;
+  if (!run.counted) {
+    run.counted = true; S.runs++; if (!daily) S.storms++; else if (ranked && d.day !== day.id) { d.streak = d.day === dayAt(day.n - 1).id ? d.streak + 1 : 1; d.top = Math.max(d.top, d.streak); d.day = day.id; d.best = 0; }
+    run.old = !daily ? S.best : ranked ? d.best : 0;
+  }
+  S.bank += sim.money - run.paid; run.paid = sim.money; if (!daily) S.best = Math.max(S.best, sim.money); else if (ranked) d.best = Math.max(d.best, sim.money);
+  if (sim.moon && !daily && !run.mooned) { run.mooned = true; S.moons++; S.lv = {}; } save();
+}
+addEventListener('pagehide', settle); document.addEventListener('visibilitychange', () => document.hidden && settle());
 function headline() {
-  if (sim.moon) return t('h.moon')[0]; if (sim.count < 12) return t('h.few')[S.runs % 2];
-  let best = 'chicken', bs = 0; for (const k in sim.eaten) { const s = t('h.' + k) ? (TYPES[k].tier + 1) ** 1.6 * Math.min(30, sim.eaten[k]) * (['ufo', 'rocket', 'ferris', 'church'].includes(k) ? 9 : 1) : 0; if (s > bs) { bs = s; best = k; } }
-  const n = sim.eaten[best] || 0, l = t('h.' + best).filter(x => n > 1 || !x.includes('{n}')); return (l.length ? l[S.runs % l.length] : t('h.few')[0]).replace('{n}', n);
+  if (sim.moon) return pick(t('h.moon')); if (sim.count < 12) return t('h.few')[S.runs % 2]; if (sim.bestLasso > 14 && S.runs % 3 === 1) return pick(t('h.lasso')).replace('{n}', sim.bestLasso);
+  let best = 'chicken', bs = 0; for (const k in sim.eaten) { const s = t('h.' + k) ? (TYPES[k].tier + 1) ** 1.6 * Math.min(30, sim.eaten[k]) * (['ufo', 'rocket', 'ferris', 'church', 'mayor'].includes(k) ? 9 : 1) * (k === last?.top ? .4 : 1) : 0; if (s > bs) { bs = s; best = k; } }
+  const n = sim.eaten[best] || 0, l = t('h.' + best).filter(x => n > 1 || !x.includes('{n}')); run.top = best; return (l.length ? l[S.runs % l.length] : t('h.few')[0]).replace('{n}', num(n));
 }
 function finish() {
-  state = 'out'; show('extend', false); show('gust', false); SFX.end(); setHeat(0); S.runs++;
-  last = { money: sim.money, cat: sim.moon ? 6 : sim.cat, eaten: { ...sim.eaten }, path: sim.path, daily, rec: false, line: headline() };
-  if (daily) {
-    const d = S.daily; if (d.day !== DAY) { const p = new Date(now); p.setDate(p.getDate() - 1); const y = p.getFullYear() * 10000 + (p.getMonth() + 1) * 100 + p.getDate(); d.streak = d.day === y ? d.streak + 1 : 1; d.day = DAY; d.best = 0; }
-    last.rec = sim.money > d.best; d.best = Math.max(d.best, sim.money);
-  } else { S.storms++; last.rec = S.best > 0 && sim.money > S.best; S.best = Math.max(S.best, sim.money); }
-  S.bank += sim.money; save(); setTimeout(results, sim.moon ? 0 : 900);
+  state = 'out'; show('extend', false); show('gust', false); show('stick', false); setHeat(0); settle(); const { daily, day } = run, line = headline(), rec = run.old > 0 && sim.money > run.old;
+  last = { money: sim.money, cat: sim.moon ? 6 : sim.cat, eaten: { ...sim.eaten }, count: sim.count, lasso: sim.bestLasso, path: sim.path, daily, day, rec, line, top: run.top, deck: daily && dare && sim.money > dare.money ? t('beaten') : pick(t('deck')), brief: pick(t('brief')) };
+  setTimeout(results, sim.moon ? 0 : 1000);
 }
-function results() {
-  state = 'news'; show('hud', false); show('news'); $('shout').className = ''; $('strap').textContent = last.daily ? t('dailyDone', { n: DAYN }) : t('breaking'); $('headline').textContent = last.line;
-  $('news').firstElementChild.scrollTop = 0; stats(); shop(); tick(last.daily && challenge && last.money > challenge ? t('beaten') : t('ticker')[S.runs % t('ticker').length]);
+function results(only = false) {
+  state = 'news'; still = 0; since = performance.now(); show('hud', false); show('title', false); show('corner', false); shout(''); note(); horn(MAST); const p = $('page'); p.classList.toggle('only', only); show('news'); p.scrollTop = 0; p.classList.remove('spin'); void p.offsetWidth; p.classList.add('spin'); SFX.page();
+  if (!only) { put($('headline'), last.line); put($('deck'), last.deck); put($('brief'), last.brief); map($('map'), last.path); stats(); } show('bShare', !only); shop(); if (!only && run.noad) toast(t('noad'));
+}
+function map(c, P, w = 5) {
+  const g = c.getContext('2d'), K = c.width; g.clearRect(0, 0, K, K); let a = 1e9, b = -1e9, d = 1e9, e = -1e9; for (const [x, z] of P) { a = Math.min(a, x); b = Math.max(b, x); d = Math.min(d, z); e = Math.max(e, z); }
+  const k = K * .84 / Math.max(b - a, e - d, 30); g.strokeStyle = SKINS[S.skin].pen[edition === 3 ? 1 : 0]; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; g.beginPath(); P.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](K / 2 + (x - (a + b) / 2) * k, K / 2 + (z - (d + e) / 2) * k)); g.stroke();
 }
 function stats() {
-  const n = Object.values(last.eaten).reduce((a, b) => a + b, 0); const best = last.daily ? [`${t('streak')}: ${S.daily.streak}`, money(S.daily.best)] : [t('best'), money(S.best)];
-  $('stats').innerHTML = `<div class="${last.rec ? 'rec' : ''}"><span>${last.rec ? t('record') : t('damages')}</span><b>${money(last.money * (doubled ? 2 : 1))}</b></div><div><span>${t('cata')}</span><b>F${last.cat}</b></div><div><span>${t('eaten')}</span><b>${n}</b></div><div><span>${best[0]}</span><b>${best[1]}</b></div>`;
-  show('x2', doubled || Ads.rewardedReady); $('x2').disabled = doubled; $('x2t').textContent = doubled ? t('x2done') : `${t('x2')} +${money(last.money)}`; $('x2').style.opacity = doubled ? .55 : 1;
+  const rows = [[last.daily ? t('dailyDone', { n: last.day.n }) : t('damages'), money(last.money * (run.doubled ? 2 : 1))], [t('things'), num(last.count)], [t('bigLasso'), '×' + last.lasso], last.daily ? [t('streak'), S.daily.streak] : last.rec ? [t('record'), money(S.best)] : [t('best'), money(S.best)]], el = $('stats'); el.textContent = '';
+  rows.forEach(([a, b], i) => { const d = document.createElement('div'), x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = a; y.textContent = b; if (i === 3 && last.rec) d.className = 'rec'; d.append(x, y); el.append(d); });
+  show('x2box', last.money > 0 && (run.doubled || Ads.rewardedReady)); show('x2', !run.doubled); put($('x2sub'), t(run.doubled ? 'x2done' : 'x2Sub')); put($('x2t'), t('x2', { n: money(last.money) })); $('x2box').classList.toggle('used', run.doubled);
 }
+const tally = n => { let d = ''; const J = a => (Math.random() - .5) * a, g = Math.ceil(n / 5); for (let i = 0; i < n; i++) { const x = 4 + Math.floor(i / 5) * 32 + (i % 5) * 6; d += i % 5 === 4 ? `M${x - 27} ${15 + J(3)}L${x - 1} ${6 + J(3)}` : `M${x + J(2)} ${3 + J(2)}L${x + J(3)} ${19 + J(2)}`; } return n ? `<svg class="tally" viewBox="0 0 ${g * 32} 22" width="${g * 32}" height="22" aria-hidden="true"><path d="${d}"/></svg>` : ''; };
 function shop() {
-  $('bank').textContent = money(S.bank); const el = $('ups'); el.textContent = '';
+  put($('bank'), money(S.bank)); const el = $('ups'); el.textContent = '';
   for (const u of UPGRADE_IDS) {
-    const l = S.lv[u] || 0, mx = maxLevel(u, S.moons), full = l >= mx, c = costOf(u, l), can = !full && S.bank >= c, b = document.createElement('button'), [n, d] = t('up.' + u);
-    b.className = can ? 'can' : ''; b.dataset.u = u; b.innerHTML = `<span><b>${n}</b><small>${d}</small></span><em>${l}/${mx}</em><u>${full ? t('max') : money(c)}</u>`;
-    b.onclick = () => { if (!can) return SFX.no(); S.bank -= c; S.lv[u] = l + 1; SFX.buy(); save(); shop(); }; el.append(b);
-  }
+    const l = S.lv[u] || 0, mx = maxLevel(u), full = l >= mx, c = costOf(u, l, S.moons), can = !full && S.bank >= c, b = document.createElement('button'), [n, d, f] = t('up.' + u); b.className = 'cl' + (can ? ' can' : '') + (full ? ' full' : ''); b.dataset.u = u; b.setAttribute('aria-label', `${n}. ${f}. ${l}/${mx}. ${full ? t('max') : money(c)}`);
+    b.innerHTML = `<b>${n}</b><span>${d}</span><em>${f}</em><i>${tally(l)}</i><u ${can ? 'data-pen="ring"' : ''}>${full ? t('max') : money(c)}</u>`; b.onclick = () => { if (!can) return SFX.no(); S.bank -= c; S.lv[u] = l + 1; SFX.buy(); buzz(15); save(); shop(); $('ups').querySelector(`[data-u=${u}]`).focus({ preventScroll: true }); }; el.append(b);
+  } doodle(el);
 }
-async function next() { if (state !== 'news') return; state = 'wait'; await Ads.interstitial(S.runs); newRun(false); }
+async function next() { if (state !== 'news') return; state = 'wait'; await Ads.interstitial(S.runs); newRun(run.daily); }
+let toastT; function toast(s) { note(s, 2.4); clearTimeout(toastT); toastT = setTimeout(() => state !== 'run' && note(), 2400); }
 
-// ---------- share ----------
-async function share() {
-  const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const g = c.getContext('2d'); g.fillStyle = '#fffdf6'; g.fillRect(0, 0, 1080, 1350); g.drawImage($('photo'), 0, 0, 1080, 800);
-  g.fillStyle = '#d8291f'; g.fillRect(0, 740, 1080, 74); g.fillStyle = '#fff'; g.font = '800 46px BC'; g.textBaseline = 'middle'; g.fillText(last.daily ? t('dailyDone', { n: DAYN }) : t('breaking'), 40, 780);
-  g.fillStyle = '#152c33'; let size = 82, lines; do { g.font = `italic 900 ${size}px BC`; lines = []; let l = ''; for (const w of last.line.split(' ')) { if (g.measureText(l + w).width > 1000) { lines.push(l); l = ''; } l += w + ' '; } lines.push(l); size -= 4; } while (lines.length > 3); lines.forEach((l, i) => g.fillText(l, 40, 874 + i * (size + 2)));
-  // The scar: this run's path through the county.
-  g.save(); g.translate(860, 1112); g.fillStyle = '#86b93f'; g.fillRect(0, 0, 180, 200); g.beginPath(); g.rect(0, 0, 180, 200); g.clip(); g.strokeStyle = '#8b4c2c'; g.lineJoin = g.lineCap = 'round'; const P = last.path; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } const k = Math.min(140 / (x1 - x0 + 1), 160 / (z1 - z0 + 1)); g.lineWidth = 9; g.beginPath(); P.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](90 + (x - (x0 + x1) / 2) * k, 100 + (z - (z0 + z1) / 2) * k)); g.stroke(); g.restore();
-  [[t('damages'), money(last.money)], [t('cata'), 'F' + last.cat]].forEach(([a, b], i) => { g.font = '600 38px BC'; g.fillStyle = '#4a6066'; g.fillText(a, 40 + i * 400, 1138); g.font = 'italic 900 110px BC'; g.fillStyle = '#d8291f'; g.fillText(b, 40 + i * 400, 1212); }); g.font = 'italic 900 56px BC'; g.fillStyle = '#152c33'; g.fillText('MOONADO', 40, 1308);
-  $('shareImg').src = c.toDataURL('image/jpeg', .9); show('shareBox'); sharePic = c;
+// ---------- the clipping ----------
+let clip = {}; // text and picture are ready before the button is pressed: phones only open their share sheet straight from a tap
+function share() {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), css = k => getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim(), X = 66, Y = 70, w = 1080 - X * 2, h = 1350 - Y * 2; c.width = 1080; c.height = 1350; const P = css('pen'), K = css('key'), J = a => (Math.random() - .5) * a;
+  // A pink cutting on a page of pen scribble.
+  g.fillStyle = css('white'); g.fillRect(0, 0, 1080, 1350); g.strokeStyle = P; g.lineWidth = 9; g.lineJoin = g.lineCap = 'round'; g.beginPath(); for (let i = 0; i < 150; i++) g.lineTo(i * 17 - 640 + (i % 2 ? 0 : 640) + J(26), i % 2 ? 1380 + J(20) : -30 + J(20)); g.stroke();
+  g.translate(540, 675); g.rotate(-.018); g.translate(-540, -675); const edge = [[X, Y], [X + w * .5, Y + 9], [X + w, Y - 6], [X + w - 7, Y + h * .4], [X + w + 6, Y + h], [X + w * .45, Y + h - 10], [X - 4, Y + h + 5], [X + 8, Y + h * .55]], shape = (x, y) => { g.beginPath(); edge.forEach(([a, b]) => g.lineTo(a + x, b + y)); g.closePath(); g.fill(); };
+  g.fillStyle = K; shape(13, 15); g.fillStyle = css('paper'); shape(0, 0); g.fillStyle = K; const L = X + 44, R = X + w - 44, I = R - L; g.textBaseline = 'alphabetic';
+  g.font = '400 27px Txt'; g.fillText(cap(dateLine(last.day)), L, Y + 54); g.textAlign = 'right'; g.fillText(last.daily ? t('dailyDone', { n: last.day.n }) : t('price'), R, Y + 54); g.textAlign = 'left'; g.fillRect(L, Y + 70, I, 2);
+  let size = 128, lines; do { g.font = `${size}px Head`; lines = []; let l = ''; for (const q of last.line.split(' ')) { if (g.measureText(l + q).width > I) { lines.push(l); l = ''; } l += q + ' '; } lines.push(l); size -= 4; } while (lines.length > 3); size += 4; let y = Y + 78; for (const l of lines) g.fillText(l.trim(), L, y += size * .95);
+  y += 34; const ph = Math.min(I / 1.5, Y + h - 330 - y); g.drawImage($('photo'), 0, (640 - 960 * ph / I) / 2, 960, 960 * ph / I, L, y, I, ph); g.strokeStyle = K; g.lineWidth = 3; g.strokeRect(L, y, I, ph); y += ph + 36; g.font = 'italic 27px Txt'; g.fillText(t('caption'), L, y); y += 28; g.fillRect(L, y, I, 2);
+  const m = document.createElement('canvas'); m.width = m.height = 400; map(m, last.path, 11); g.drawImage(m, R - 190, y + 14, 190, 190);
+  g.font = '30px Txt'; g.fillText(t('damages'), L, y + 50); g.font = '112px Head'; g.fillText(money(last.money), L, y + 146); g.save(); g.translate(L, y + 218); g.font = '46px Mast'; g.fillText('MOO', 0, 0); const mw = g.measureText('MOO').width; g.fillStyle = P; g.rotate(-.1); g.font = '88px Pen'; g.fillText('nado', mw - 20, 22); g.restore();
+  g.font = 'italic 32px Txt'; g.fillStyle = K; g.fillText(t('tagline'), L + mw + 160, y + 218); clip = { text: '' }; const mine = clip; shareText().then(s => { mine.text = s; }); if (TOUCH && navigator.canShare) c.toBlob(b => { const f = new File([b], 'moonado.jpg', { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) mine.file = f; }, 'image/jpeg', .92);
+  $('shareImg').src = c.toDataURL('image/jpeg', .92); put($('shareNote'), t('save')); put($('copy').querySelector('span'), t(TOUCH && navigator.canShare ? 'share' : 'copy')); show('shareBox'); SFX.snip();
 }
-let sharePic;
-function shareText() {
-  const top = Object.entries(last.eaten).sort((a, b) => TYPES[b[0]].val * b[1] - TYPES[a[0]].val * a[1]).slice(0, 5).map(([k, n]) => `${EMO[k]}x${n}`).join(' '), CFG = window.MOONADO, url = CFG.link ? `${CFG.link === true ? location.origin + location.pathname : CFG.link}${last.daily ? `?d=${DAYN}&c=${last.money}` : ''}` : '';
-  return `MOONADO 🌪️${last.daily ? ' #' + DAYN : ''}\nF${last.cat} · ${money(last.money)}\n${top}\n${last.line}${url ? '\n' + url : ''}`;
+const dateLine = day => new Date(day.id / 1e4 | 0, (day.id / 100 | 0) % 100 - 1, day.id % 100).toLocaleDateString(lang(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+async function shareText() {
+  const url = await Ads.link(last.daily ? { d: last.day.n, c: last.money } : {}).catch(() => '');
+  return [`«${last.line}»`, `Moonado${last.daily ? ', ' + t('dailyDone', { n: last.day.n }).toLowerCase() : ''}. ${t('damages')}: ${money(last.money)}. ${t('bigLasso')}: ×${last.lasso}.`, url].filter(Boolean).join('\n');
 }
-$('copy').onclick = async () => {
-  const text = shareText(); try { if (touch && navigator.canShare) { const b = await new Promise(r => sharePic.toBlob(r, 'image/jpeg', .9)), f = new File([b], 'moonado.jpg', { type: 'image/jpeg' }); if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text }); return; } } } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(text); $('shareNote').textContent = t('copied'); } catch { $('shareNote').textContent = text; }
+async function copy() {
+  const { text, file } = clip; try { if (file) return void await navigator.share({ files: [file], text }); } catch (e) { if (e.name === 'AbortError') return; }
+  let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch { const a = document.createElement('textarea'); a.value = text; a.style.cssText = 'position:fixed;opacity:0;user-select:text;-webkit-user-select:text'; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch {} a.remove(); }
+  put($('shareNote'), ok ? t('copied') : text);
+}
+
+// ---------- lost and found, pens, moving house ----------
+const unlocked = k => { const n = SKINS[k].need; return !n || (n[0] === 'moons' ? S.moons : n[0] === 'streak' ? S.daily.top : S.coll[n[0]] || 0) >= n[1]; };
+function album() {
+  const el = $('cards'); el.textContent = ''; show('album');
+  for (const k of [...TYPE_IDS, 'moon']) {
+    const n = k === 'moon' ? S.moons : S.coll[k] || 0, a = document.createElement('article'); a.className = n ? '' : 'no'; const im = new Image(); im.alt = ''; im.width = im.height = 104; a.append(im); el.append(a);
+    a.insertAdjacentHTML('beforeend', `<h3></h3>${n ? '<p></p>' : ''}`); a.children[1].textContent = k === 'moon' ? t('moon') : cap(nameOf(k, n === 1 ? 1 : 2)) + (n ? ` (${num(n)})` : ''); if (n) a.children[2].textContent = k === 'moon' ? t('moonText') : t('lost.' + k); im.dataset.k = k; im.dataset.on = n ? 1 : 0; seen.observe(im);
+  }
+  penCase();
+}
+// Engravings are made only when somebody scrolls to them.
+const seen = new IntersectionObserver(l => l.forEach(({ isIntersecting, target: e }) => { if (!isIntersecting) return; seen.unobserve(e); const on = +e.dataset.on; e.src = e.dataset.k === 'moon' ? engr.moon(on, 104, 260) : engr.icon(e.dataset.k, on, 104, 260); }), { rootMargin: '200px' });
+function penCase() {
+  const el = $('skins'); el.textContent = ''; for (const k in SKINS) {
+    const ok = unlocked(k), b = document.createElement('button'), p = SKINS[k], n = edition === 3 ? 1 : 0, cs = [p.pen[n], ...((n ? p.fourN : p.four) || [])]; b.className = (ok ? '' : 'no ') + (S.skin === k ? 'on' : ''); b.setAttribute('aria-pressed', S.skin === k); b.setAttribute('aria-label', ok ? k : t('penNeed.' + p.need[0]));
+    b.innerHTML = `<svg viewBox="0 0 96 50" aria-hidden="true">${cs.map((c, i) => `<path stroke="${ok ? c : 'currentColor'}" d="M${6 + i * 24} 42${[...Array(cs.length > 1 ? 5 : 15)].map((_, j) => `L${10 + i * 24 + j * 5.4} ${(j % 2 ? 40 : 8) + (Math.random() - .5) * 7}`).join('')}"/>`).join('')}</svg><span>${ok ? '' : t('penNeed.' + p.need[0])}</span>`;
+    b.onclick = () => { if (!ok) return SFX.no(); S.skin = k; pens(); SFX.buy(); save(); penCase(); }; el.append(b);
+  } show('move', ['adsense', 'none', 'demo'].includes(Ads.platform) && self === top); $('code').value = btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+}
+$('code').onfocus = e => e.target.select(); $('code').oninput = () => put($('moveNote'), '');
+$('bPaste').onclick = async () => {
+  let c = $('code').value.trim(); const mine = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); if (c === mine) try { c = (await navigator.clipboard.readText()).trim(); } catch {}
+  try { const o = JSON.parse(decodeURIComponent(escape(atob(c)))); if (typeof o.bank !== 'number' || typeof o.lv !== 'object') throw 0; load(JSON.stringify(o)); save(); run = null; put($('moveNote'), t('moveOk')); setTimeout(() => location.reload(), 700); } catch { put($('moveNote'), t('moveBad')); SFX.no(); }
 };
 
-// ---------- collection & skins ----------
-const unlocked = k => { const n = SKINS[k].need; if (!n) return true; return (n[0] === 'moons' ? S.moons : n[0] === 'streak' ? S.daily.streak : S.coll[n[0]] || 0) >= n[1]; };
-function album() {
-  $('cards').innerHTML = TYPE_IDS.map(k => { const n = S.coll[k] || 0; return `<div class="${n ? '' : 'no'}"><img alt="" src="${icons[k]}"><b>${n ? n.toLocaleString(lang()) : '?'}</b>${n ? nameOf(k, n) : 'F' + TYPES[k].tier}</div>`; }).join('');
-  const el = $('skins'); el.textContent = ''; for (const k in SKINS) { const ok = unlocked(k), b = document.createElement('button'), c = SKINS[k].colors; b.className = (ok ? '' : 'lock ') + (S.skin === k ? 'on' : ''); b.innerHTML = `<i style="background:linear-gradient(165deg,${c[1]} 12%,${c[0]} 12% 38%,${c[2]} 38% 50%,${c[0]} 50% 74%,${c[1]} 74% 84%,${c[0]} 84%)"></i>${ok ? '' : t('skinNeed.' + SKINS[k].need[0])}`; b.setAttribute('aria-label', k); b.onclick = () => { if (!ok) return SFX.no(); S.skin = k; tor.skin(c); SFX.buy(); save(); album(); }; el.append(b); }
-  show('album');
+// ---------- texts and buttons ----------
+const HORN = on => `<svg viewBox="0 0 30 24" aria-hidden="true"><path d="M3 9v7l5 .4 7 5.600V2.500L8 8.500z"/>${on ? '<path d="M19 8c2.500 2 2.500 6 0 8M23 4.500c5 4 5 11 0 15"/>' : '<path d="M20 8l7 8M27 8l-7 8"/>'}</svg>`;
+function texts() {
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); }); document.querySelectorAll('.dateline').forEach(e => { e.textContent = cap(dateLine(today())); }); $('bSound').innerHTML = HORN(S.sound); $('bSound').setAttribute('aria-label', t('sound')); $('bSound').setAttribute('aria-pressed', S.sound); $('lang').setAttribute('aria-label', t('lang'));
+  const mix = []; const B = t('brief'), D = t('deck'), O = Object.values(t('lost')), Hs = Object.values(t('h')).flat().map(s => s.replace('{n}', () => 2 + Math.floor(Math.random() * 40))); Hs.forEach((h, i) => mix.push([h, `${D[i % D.length]} ${B[(i * 3) % B.length]} ${O[(i * 5) % O.length]} ${B[(i * 5 + 2) % B.length]} ${O[(i * 7 + 3) % O.length]}`])); world.columns(mix.sort(() => Math.random() - .5), 'Head', 'Txt');
 }
-
-// ---------- texts & buttons ----------
-const SND = on => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/>${on ? '<path d="M16 9a4 4 0 0 1 0 6M18.500 6a8 8 0 0 1 0 12"/>' : '<path d="M16 9l6 6M22 9l-6 6"/>'}</svg>`;
-function texts() { document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t)); $('bSound').innerHTML = SND(S.sound); $('bSound').setAttribute('aria-label', t('sound')); hudCat = -1; }
-$('lang').innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-$('lang').onchange = e => { S.lang = e.target.value; setLang(S.lang); save(); texts(); newRun(false, true); e.target.blur(); };
-$('bSound').onclick = () => { S.sound = !S.sound; initAudio(); setSound(S.sound); save(); texts(); };
-$('bDaily').onclick = () => { initAudio(); newRun(true); }; $('bAlbum').onclick = () => { initAudio(); album(); };
-$('bUp').onclick = () => { initAudio(); if (!last) last = { money: 0, cat: 0, eaten: {}, path: [[0, 0]], line: t('ticker')[0] }; doubled = true; if (last.money === 0) snap(); show('title', false); show('corner', false); results(); };
-$('again').onclick = next; $('bHome').onclick = () => newRun(false, true); $('bShare').onclick = share;
-$('extYes').onclick = extend; $('extNo').onclick = () => state === 'offer' && finish();
-$('x2').onclick = async () => { if (doubled || state !== 'news') return; if (await Ads.rewarded('double')) { doubled = true; S.bank += last.money; SFX.cat(3); save(); } else tick(t('noad')); stats(); shop(); };
-$('moonBtn').onclick = async () => { if (state !== 'moonwin') return; if (!daily) S.moons++; finish(); show('moonWin', false); };
-document.querySelectorAll('.close').forEach(b => b.onclick = () => b.closest('.over').hidden = true);
+$('lang').innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); $('lang').onchange = e => { S.lang = e.target.value; setLang(S.lang); save(); texts(); newRun(false, true); e.target.blur(); };
+$('bSound').onclick = () => { S.sound = !S.sound; initAudio(); setSound(S.sound); Ads.sound(S.sound); save(); $('bSound').innerHTML = HORN(S.sound); $('bSound').setAttribute('aria-pressed', S.sound); $('bSound').blur(); };
+$('bDaily').onclick = () => { initAudio(); SFX.page(); if (dare?.n !== today().n) dare = null; newRun(true); }; $('bAlbum').onclick = () => { initAudio(); SFX.page(); album(); }; $('bUp').onclick = () => { initAudio(); results(true); };
+$('again').onclick = next; $('bHome').onclick = () => { if (state !== 'news') return; dare = null; SFX.page(); newRun(false, true); }; $('bShare').onclick = share; $('copy').onclick = copy; $('extYes').onclick = extend; $('extNo').onclick = () => { if (state === 'offer') { SFX.end(); finish(); } };
+$('x2').onclick = async () => { if (run.doubled || state !== 'news') return; state = 'wait'; const ok = await Ads.rewarded(); state = 'news'; if (ok) { run.doubled = true; S.bank += last.money; SFX.cat(3); save(); } else toast(t('noad')); stats(); shop(); };
+$('moonBtn').onclick = () => { if (state !== 'poster') return; show('poster', false); finish(); };
+// A tap meant for the last screen does not press something on the new one.
+addEventListener('click', e => { if (e.isTrusted && performance.now() - since < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+// The same game in two tabs: the newest save wins.
+addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; load(e.newValue); if (front) newRun(false, true); else if (state === 'news') shop(); });
+document.querySelectorAll('.close').forEach(b => b.onclick = () => { b.closest('.over').hidden = true; }); document.querySelectorAll('.pen-btn').forEach(b => { b.dataset.pen ||= 'under'; });
 
 // ---------- input ----------
-const steerable = () => (state === 'run' || state === 'ready') && $('album').hidden;
-$('gl').addEventListener('pointerdown', e => { initAudio(); if (!steerable()) return; if (input.id !== null) return doGust(); input.id = e.pointerId; input.ox = e.clientX; input.oy = e.clientY; input.jx = input.jz = 0; try { $('gl').setPointerCapture(e.pointerId); } catch {} });
+const steerable = () => (state === 'run' || state === 'ready') && $('album').hidden, stick = $('stick'), GL = $('gl');
+GL.addEventListener('pointerdown', e => { initAudio(); if (!steerable()) return; if (input.id !== null) return doGust(); input.id = e.pointerId; input.ox = e.clientX; input.oy = e.clientY; input.jx = input.jz = 0; try { GL.setPointerCapture(e.pointerId); } catch {} });
 addEventListener('pointermove', e => {
-  if (e.pointerId !== input.id) return; let dx = e.clientX - input.ox, dy = e.clientY - input.oy; const d = Math.hypot(dx, dy), R = 58; if (d > R) { input.ox += dx * (1 - R / d); input.oy += dy * (1 - R / d); dx *= R / d; dy *= R / d; }
-  if (d > 6) { input.jx = dx / R * 1.25; input.jz = dy / R * 1.25; show('stick'); const s = $('stick'); s.style.left = input.ox + 'px'; s.style.top = input.oy + 'px'; s.firstChild.style.transform = `translate(${dx}px,${dy}px)`; }
+  if (front) aim(e); if (e.pointerId !== input.id) return; const R = 58; let dx = e.clientX - input.ox, dy = e.clientY - input.oy; const d = Math.hypot(dx, dy); if (d > R) { input.ox += dx * (1 - R / d); input.oy += dy * (1 - R / d); dx *= R / d; dy *= R / d; }
+  if (d <= 6) { input.jx = input.jz = 0; stick.lastElementChild.style.transform = ''; } else { input.jx = dx / R * 1.25; input.jz = dy / R * 1.25; stick.hidden = false; stick.style.transform = `translate(${input.ox}px,${input.oy}px)`; stick.lastElementChild.style.transform = `translate(${dx}px,${dy}px)`; }
 });
-const lift = e => { if (e.pointerId === input.id) { input.id = null; input.jx = input.jz = 0; show('stick', false); } }; addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
-const doGust = () => { if (state === 'run' && sim.gust()) { SFX.gust(); tor.gust = 1; shake = Math.max(shake, .4); } }; $('gust').addEventListener('pointerdown', doGust);
+const lift = e => { if (e.pointerId === input.id) { input.id = null; input.jx = input.jz = 0; stick.hidden = true; } }; addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+const doGust = () => { if (state !== 'run' || !sim.st.gust) return; if (sim.gust()) { SFX.gust(); buzz(30); shake = Math.max(shake, .5); } else SFX.no(); }; $('gust').addEventListener('pointerdown', doGust);
 const DIR = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
-addEventListener('keydown', e => { if (e.target.tagName === 'SELECT') return; if (DIR[e.code]) { input.keys.add(e.code); initAudio(); e.preventDefault(); } if (e.code === 'Space') { e.preventDefault(); if (e.repeat) return; if (state === 'news' && $('shareBox').hidden) next(); else doGust(); } });
-addEventListener('keyup', e => input.keys.delete(e.code)); addEventListener('blur', () => input.keys.clear()); addEventListener('contextmenu', e => e.target.id !== 'shareImg' && e.preventDefault());
-function steer() { let x = input.jx || 0, z = input.jz || 0; for (const k of input.keys) { x += DIR[k][0]; z += DIR[k][1]; } input.x = x; input.z = z; }
+addEventListener('keydown', e => {
+  const el = e.target.tagName; if (paused || el === 'SELECT' || el === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; if (e.code === 'Escape') return void document.querySelectorAll('#album,#shareBox').forEach(x => { x.hidden = true; });
+  if (e.code === 'KeyM' && !e.repeat) $('bSound').click(); if (DIR[e.code] && steerable()) { input.keys.add(e.code); initAudio(); e.preventDefault(); } if (e.code !== 'Space' && (e.code !== 'Enter' || el === 'BUTTON')) return; if (el === 'BUTTON' && !['offer', 'poster', 'wait'].includes(state)) return; e.preventDefault(); if (e.repeat) return;
+  const idle = e.timeStamp - spaceAt > 700 && performance.now() - since > 700; spaceAt = e.timeStamp; if (state !== 'news') doGust(); else if (idle && $('shareBox').hidden && $('album').hidden) next();
+});
+addEventListener('keyup', e => input.keys.delete(e.code)); addEventListener('blur', () => input.keys.clear()); addEventListener('contextmenu', e => !['shareImg', 'code'].includes(e.target.id) && e.preventDefault());
+const eye = new T.Vector2(); const aim = e => { eye.set(e.clientX / W * 2 - 1, 1 - e.clientY / H * 2); };
+function steer() { let x = input.jx, z = input.jz; for (const k of input.keys) { x += DIR[k][0]; z += DIR[k][1]; } input.x = x; input.z = z; }
+
+// ---------- the Moon ----------
+const dir = new T.Vector3(), at = new T.Vector3(), goal = new T.Vector3(), right = new T.Vector3(), up = new T.Vector3(); let moonK = .1, cine = null;
+function moon(dt, r, cov, mix) {
+  // She hangs at a fixed place in the sky, bigger and more worried as you grow, and never takes her eyes off you.
+  const M = world.moon, m = M.mesh, c = sim.cat, tall = W < H, want = front ? (tall ? .135 : .17) : .075 + c * .013 + (c === 5 ? sim.progress * .045 : 0); moonK += (want - moonK) * Math.min(1, dt * 2.4);
+  const sx = mix(tall ? -.46 : .72, tall ? .56 : .76), sy = mix(tall ? .22 : .3, (tall ? .53 : .6) - c * (tall ? .02 : .036)); dir.set(...(cov ? [cov[0], cov[1]] : [sx, sy]), .5).unproject(cam).sub(cam.position).normalize(); let D = 1500, size = 1500 * (cov ? cov[2] : moonK); at.copy(cam.position).addScaledVector(dir, D);
+  const p = project(sim.x, tor.h * .5, sim.z) || [W / 2, H / 2], gx = front ? eye.x - sx : p[0] / W * 2 - 1 - sx, gy = front ? eye.y - sy : 1 - p[1] / H * 2 - sy, gl = Math.hypot(gx, gy) || 1; M.gaze.value.set(gx / gl * Math.min(1, gl * 1.6), gy / gl * Math.min(1, gl * 1.6)); M.blink.value = time % 4 < .13 ? 1 : 0;
+  let spin = Math.sin(time * .6) * .05; m.visible = !(state === 'poster' || (sim.moon && state !== 'cine')); m.material.depthTest = false; m.renderOrder = -1; rope.clear();
+  if (cine) {
+    const C = cine; C.t += dt; const q = (a, b) => { const k = clamp((C.t - a) / (b - a)); return k * k * (3 - 2 * k); }, fly = q(0, 1), grip = q(.85, 1.25), pull = q(1.7, 3.9), gulp = q(3.75, 4.6), top = funnelH(r);
+    goal.set(sim.x + Math.cos(C.t * 3) * r * .3 * pull, top * (1.22 - gulp * .8), sim.z + Math.sin(C.t * 3) * r * .3 * pull); at.lerp(goal, pull); const far = at.distanceTo(cam.position); size = (size * (1 - pull) + r * 1.45 * pull) * (1 - gulp); spin += Math.sin(C.t * 26) * .05 * grip + pull * C.t * .5; if (pull > .5) { m.material.depthTest = true; m.renderOrder = 5; } shake = Math.max(shake, .25 * grip + .45 * pull * (1 - gulp));
+    // The loop leaves the ground, flies up, closes around her and hauls her down.
+    right.setFromMatrixColumn(cam.matrixWorld, 0); up.setFromMatrixColumn(cam.matrixWorld, 1); const N = 44, P = C.poly, R = Math.max(size, .01) * (1.9 - grip * .86), pt = i => { const a = i / N * 6.283 - 1.2, g = P[Math.floor(i % N / N * P.length)], x = Math.cos(a) * R, y = Math.sin(a) * R * .34 - size * .12; return [g[0] * (1 - fly) + (at.x + right.x * x + up.x * y) * fly, .1 * (1 - fly) + (at.y + right.y * x + up.y * y) * fly + Math.sin(fly * Math.PI) * top * .6, g[1] * (1 - fly) + (at.z + right.z * x + up.z * y) * fly, Math.sin(a) > 0]; };
+    if (gulp < .98) { const bit = (a, b) => rope.bit(a[0], a[1], a[2], time - 2, b[0], b[1], b[2], time - 1, 7, 9, FLASH); for (let i = 0; i < N; i++) { const a = pt(i), b = pt(i + 1); if (!(a[3] && grip > .5 && Math.abs(i / N * 6.283 - 1.2 - 1.57) < 1.35)) bit(a, b); } const k0 = [sim.x, top * .96, sim.z], k1 = pt(N * .94 | 0); let b = k0; for (let i = 1; i <= 14; i++) { const u = i / 14, s = Math.sin(u * Math.PI) * (1 - grip * .8) * top * .3, a = [k0[0] + (k1[0] - k0[0]) * u, k0[1] + (k1[1] - k0[1]) * u + s * Math.sin(u * 9 + C.t * 7), k0[2] + (k1[2] - k0[2]) * u]; bit(b, a); b = a; } }
+    if (C.t > 2.6 && !C.shot) { C.shot = true; run.shot = 99; wantSnap = true; } if (C.t > 4.7) { cine = null; state = 'poster'; still = 0; SFX.cat(5); world.burst(sim.x, top * .6, sim.z, 90, 7, [1, 0, 4], 2); $('face').src = engr.moon(1.6, 230, 460); put($('moonNew'), run.daily ? '' : t('moonNew')); show('poster'); { const h = document.querySelector('.poster h2'); h.style.fontSize = ''; const k = h.clientWidth / h.scrollWidth; if (k < 1) h.style.fontSize = Math.floor(parseFloat(getComputedStyle(h).fontSize) * k) + 'px'; } since = performance.now(); $('moonBtn').focus({ preventScroll: true }); rope.clear(); }
+    void far;
+  }
+  M.draw(cov ? 1.25 : front ? 0 : cine ? 1.6 : c / 5); m.position.copy(at); m.scale.setScalar(Math.max(size, 1e-3)); m.quaternion.copy(cam.quaternion); m.rotateZ(spin);
+}
 
 // ---------- frame ----------
-const look = new T.Vector3(), mp = new T.Vector3(), dir = new T.Vector3(); let prev = 0, slowN = 0, fps = 0, scarT = 0, moonK = .1;
+const look = new T.Vector3(); let prev = 0, slowN = 0, slowT = 0;
 function frame(ms) {
   requestAnimationFrame(frame); const raw = Math.min(.1, (ms - prev) / 1000 || .016); prev = ms; if (paused) return;
-  let dt = raw; if (slow > 0) { slow -= raw; dt *= .25; } time += dt; steer();
-  if (state === 'ready' && $('album').hidden && Math.hypot(input.x, input.z) > .25) begin();
-  if (state === 'run') { const n = Math.ceil(dt / .034); for (let i = 0; i < n && state === 'run'; i++) { sim.ev.length = 0; onEvents(sim.step(dt / n, input.x, input.z).slice()); } hud(); if (shot > 0 && (shot -= dt) <= 0) wantSnap = true; if ((scarT += dt) > .08) { scarT = 0; world.scarAt(sim.x, sim.z, sim.r); } }
-  if (gain && (gainT -= dt) <= 0) { pop('+' + money(gain), gain > 400 * (1 + S.moons) ? 'y' : ''); gain = 0; gainT = .32; }
-  if (state === 'offer') { extT -= raw; $('extBar').style.transform = `scaleX(${Math.max(0, extT / 6)})`; if (extT <= 0) finish(); }
-  if (tickNow > 0 && (tickNow -= raw) <= 0 || !$('tick').textContent) tick(t('ticker')[Math.floor(Math.random() * t('ticker').length)]);
+  let dt = raw; if (slow > 0) { slow -= raw; dt *= .25; } if (noteT < 1e8 && (noteT -= raw) <= 0) note();
+  // Behind a full page nothing moves: no need to draw it sixty times a second.
+  if (state === 'news' || state === 'poster') { if ((still += raw) > 2.5 && !wantSnap) return; } else still = 0;
+  time += dt; steer(); if (state === 'ready' && $('album').hidden && Math.hypot(input.x, input.z) > .25) begin();
+  if (state === 'run') { const n = Math.ceil(dt / .034); for (let i = 0; i < n && state === 'run'; i++) onEvents(sim.step(dt / n, input.x, input.z).slice()); hud(); if (shotT > 0 && (shotT -= dt) <= 0) wantSnap = true; guiding(dt); }
+  else if (front) { const a = time * .9, k = Math.min(1, time * .5); sim.vx = Math.cos(a) * 6.5 * k; sim.vz = Math.cos(a * 2) * 6.5 * k; sim.x = 12 + Math.sin(a) * (W < H ? 3.2 : 4.5) * k; sim.z = 1 + Math.sin(a * 2) * 3.2 * k; } // on the cover it doodles on its own
+  else { sim.vx *= .95; sim.vz *= .95; }
+  if (state === 'offer') { offerT -= raw; $('extBar').style.transform = `scaleX(${clamp(offerT / 8)})`; if (offerT <= 0) { SFX.end(); finish(); } }
 
-  const title = !$('title').hidden, dying = state === 'out' || state === 'news'; power += ((dying ? 0 : 1) - power) * (1 - Math.exp(-dt * (dying ? 2.2 : 3)));
-  tor.gust += ((sim.gustT > 0 ? 1 : 0) - tor.gust) * Math.min(1, dt * 8);
-  const r = sim.r * (title ? 1.5 : 1); if (state !== 'run') { sim.vx *= .95; sim.vz *= .95; }
+  const dying = state === 'out' || state === 'news'; power += ((dying ? 0 : 1) - power) * (1 - Math.exp(-dt * (dying ? 2.2 : 3))); tor.gust += ((sim.gustT > 0 ? 1 : 0) - tor.gust) * Math.min(1, dt * 8); tor.out = front || cine ? 0 : dying || state === 'offer' ? 1 : clamp(1 - sim.time / 5);
+  tk += ((front ? 1 : 0) - tk) * (1 - Math.exp(-dt * 4.5)); const mix = (a, b) => b + (a - b) * tk, r = sim.r * mix(1.5, 1), d = Math.hypot(sim.x - trail[0], sim.z - trail[1]); U.uTime.value = time; if (!CALM) U.uBoil.value = Math.floor(time * 10) % 64;
+  if ((state === 'run' || front) && d > Math.max(.4, r * .1)) { ink.bit(trail[0], .08, trail[1], trail[2], sim.x, .08, sim.z, time, 6, sim.wet, WET); trail = [sim.x, sim.z, time]; }
   tor.update(dt, sim.x, sim.z, r, sim.vx, sim.vz, power);
 
-  const D = 17 + r * 6.4; camD += (D * (cine ? 1.25 : 1) - camD) * (1 - Math.exp(-dt * 2.2)); const pit = title ? .3 : W < H ? .62 : .56, cov = window.__cover; if (cov) camD = cov[3];
-  shake = Math.max(0, shake - dt * 1.8); const sh = calm ? 0 : shake * shake * camD * .02;
-  cam.position.set(sim.x * .93 + (Math.random() - .5) * sh, Math.sin(pit) * camD + (Math.random() - .5) * sh, sim.z + Math.cos(pit) * camD);
-  if (cov) cam.position.x += cov[4];
-  look.set(cam.position.x, cam.position.y - Math.tan(cov ? cov[5] : title ? .1 : W < H ? .3 : .27) * 100, cam.position.z - 100); cam.lookAt(look); cam.updateMatrixWorld();
-  scene.fog.near = camD * 1.7; scene.fog.far = camD * 2 + 560;
-  world.update(dt, tor, time, cam, sim.x, sim.z, r);
-
-  // The Moon hangs at a fixed place on screen, bigger and more worried as you grow.
-  const c = sim.cat, wantK = title ? (W < H ? .13 : .15) : .075 + c * .014 + (c === 5 ? sim.progress * .05 : 0); moonK += (wantK - moonK) * Math.min(1, dt * 2); const M = world.moon;
-  dir.set(title ? (W < H ? .5 : .6) : W < H ? .6 : .79, title ? (W < H ? .33 : .3) : W < H ? .57 : .67, .5).unproject(cam).sub(cam.position).normalize(); if (cov) { dir.set(cov[0], cov[1], .5).unproject(cam).sub(cam.position).normalize(); moonK = cov[2]; } mp.copy(cam.position).addScaledVector(dir, 1500); let ms2 = 1500 * moonK;
-  if (cine >= 0 && state === 'cine') {
-    cine += dt; const k = Math.min(1, Math.max(0, (cine - .5) / 3.2)), e = k * k * (3 - 2 * k); shake = Math.max(shake, .5 * k); const top = funnelH(r);
-    const a = cine * 3, rr = (1 - e) * 0 + Math.sin(e * Math.PI) * r; look.set(sim.x + Math.cos(a) * rr, top * (1.25 - Math.max(0, (cine - 3.7) / 1.1) * .8), sim.z + Math.sin(a) * rr); mp.lerp(look, e); ms2 = ms2 * (1 - e) + r * 1.5 * e; if (cine > 3.7) ms2 *= Math.max(0, 1 - (cine - 3.7) / 1.1); M.rotation.z = e * cine * 1.4;
-    if (cine > 3.1 && !cineShot) { cineShot = true; wantSnap = true; } if (cine > 4.8) { state = 'moonwin'; if (!calm) world.skyM.uniforms.flash.value = 2; SFX.cat(5); world.burst(sim.x, top * .6, sim.z, 90, 7, '#fff6d0', 2); $('moonS').textContent = t('moonS', { n: S.storms + 1, x: S.moons + 2 }); show('moonWin'); }
-  } else { M.rotation.z = Math.sin(time * .6) * .05; cineShot = false; }
-  M.visible = !(state === 'moonwin' || (dying && sim.moon)); M.position.copy(mp); M.scale.setScalar(ms2); const rz = M.rotation.z; M.lookAt(cam.position); M.rotateZ(rz); const fear = cov ? 1.25 : title ? 0 : state === 'cine' ? 1.6 : c / 5; world.mouth.scale.set(.6 + fear * .35, .35 + fear * 1.15, .4); const bl = time % 4 < .13 ? .1 : 1 + fear * .35; world.eyes.forEach(q => q.scale.set(1 + fear * .25, bl * 1.25, .4));
-
-  setWind(power * (state === 'run' || title || state === 'cine' ? 1 : .4), r, Math.hypot(sim.vx, sim.vz)); renderer.render(scene, cam); if (wantSnap) { wantSnap = false; snap(); }
-  if (state === 'run' && !document.hidden && ms > 0) { fps += raw; if (++slowN >= 80) { if (fps / 80 > .027 && quality < 3) { quality++; if (quality === 2) { world.sun.castShadow = false; } resize(); } slowN = fps = 0; } }
+  balloon(dt); const cov = window.__cover, D = 17 + r * 6.4; camD += (D * (cine ? 1.25 : 1) - camD) * (1 - Math.exp(-dt * 2.2)); if (cov) camD = cov[3]; const tall = W < H, pit = mix(.34, tall ? .62 : .56); shake = Math.max(0, shake - dt * 1.8); const sh = CALM ? 0 : shake * shake * camD * .02, cx = mix(tall ? 9.8 : 5, sim.x), cz = mix(1, sim.z);
+  cam.position.set(cx * .93 + (Math.random() - .5) * sh + (cov?.[4] || 0), Math.sin(pit) * camD + (Math.random() - .5) * sh, cz + Math.cos(pit) * camD); look.set(cam.position.x, cam.position.y - Math.tan(cov?.[5] ?? mix(.045, tall ? .3 : .27)) * 100, cam.position.z - 100); cam.lookAt(look); cam.updateMatrixWorld();
+  U.uFog.value.set(camD * 1.7, camD * 2 + 560); world.minPx = [5, 6, 8, 10][quality]; world.shadows = quality < 3; world.update(dt, tor, time, cam, sim.x, sim.z, r, U.uFocal.value, Math.hypot(sim.vx, sim.vz)); moon(dt, r, cov, mix);
+  scratch(power * (state === 'run' || front || cine ? 1 : .25), r, Math.hypot(sim.vx, sim.vz), tor.out); renderer.render(scene, cam); if (wantSnap) { wantSnap = false; snap(); }
+  // Slow device: fewer pixels, then fewer things far away.
+  if ((state === 'run' || state === 'ready') && !document.hidden && quality < 3) { slowT += raw; if (++slowN >= 80) { if (slowT / 80 > .027) { quality++; resize(); } slowN = slowT = 0; } }
 }
-let wantSnap = false, cineShot = false;
 
 // ---------- boot ----------
 (async () => {
-  await Ads.init({ pause() { paused = true; holdSound(true); }, resume() { paused = false; holdSound(false); prev = performance.now(); } });
-  try { const s = JSON.parse(Ads.store.get(KEY) || '{}'); for (const k in S) if (k in s) S[k] = s[k]; S.daily = { day: 0, best: 0, streak: 0, ...S.daily }; if (!SKINS[S.skin]) S.skin = 'dust'; } catch {}
-  setLang(S.lang || detect()); $('lang').value = lang(); setSound(S.sound); try { await Promise.race([Promise.all(['600 20px BC', '800 20px BC', 'italic 900 20px BC'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))]); } catch {}
-  makeIcons(); resize(); texts(); newRun(false, true); Ads.loaded(); requestAnimationFrame(frame); $('boot').className = 'off'; window.__game = { S, get sim() { return sim; }, get state() { return state; }, get q() { return quality; }, input, newRun, renderer, world };
+  await Ads.init({ pause() { paused = true; show('adWait'); }, mute() { holdSound(true); }, resume() { paused = false; show('adWait', false); holdSound(false); prev = performance.now(); window.focus(); }, site: siteMute });
+  load(Ads.store.get(KEY)); setLang(S.lang || detect()); $('lang').value = lang(); setSound(S.sound); Ads.sound(S.sound); await readDare().catch(() => {});
+  try { await Promise.race([Promise.all(['20px Mast', '20px Head', '20px Txt', 'italic 20px Txt', 'bold 20px Txt', '20px Pen'].map(f => document.fonts.load(f, 'Moo'))), new Promise(r => setTimeout(r, 2500))]); } catch {}
+  const pr = window.MOONADO?.privacy; if (pr) { $('priv').href = pr; show('priv'); if (Ads.platform !== 'adsense') $('move').after($('priv')); }
+  resize(); texts(); newRun(false, true); doodle(); Ads.loaded(); requestAnimationFrame(frame); $('boot').className = 'off';
+  window.__game = { S, input, newRun, renderer, world, ink, tor, get sim() { return sim; }, get state() { return state; }, get q() { return quality; }, get run() { return run; }, set quality(v) { quality = v; resize(); } };
 })();
+void DRY;

@@ -1,78 +1,59 @@
+// The storm: somebody's furious scribble. A handful of endless pen strokes, all computed in the vertex shader.
 import * as T from './vendor/three.js';
+import { shader, U } from './print.js';
 
 export const funnelH = r => 9 + r * 2.9;
 // Radius of the funnel at height t (0..1): narrow foot, wide mouth.
-export const funnelR = (r, t) => r * (.42 + .32 * t + 1.05 * t ** 2.4);
+export const funnelR = (r, t) => r * (.34 + .3 * t + 1.12 * t ** 2.2);
 
-const vert = `
-uniform float uTime,uR,uH,uK,uSpin; uniform vec2 uLean; varying vec2 vUv; varying float vT; varying vec3 vN; varying vec3 vV;
+const vert = `attribute vec4 aK;uniform float uT,uR,uH,uOut,uWild;uniform vec2 uLean;varying float vB,vS,vQ;
+float fr(float t){return uR*(.34+.3*t+1.12*pow(t,2.2));}
+vec3 P(float s){
+  float k=aK.x,q=aK.y,b=uBoil*2.4,a,r,y;vec3 p;
+  if(k<.5){ // spirals, foot to mouth
+    a=6.28318*aK.z*s+q*6.28+uT*(5.2-q*1.7);float t=pow(s,.82);t+=.032*sin(a+q*9.+uT*.7)*(.35+t)+.012*sin(a*.31+b);t=clamp(t,0.,1.03);
+    r=fr(t)*((.8+q*.34)*(1.+uWild*.3)+.13*sin(a*.37+q*21.)+.06*sin(a*1.7+b));p=vec3(cos(a)*r,t*uH,sin(a)*r);y=t;
+  }else if(k<1.5){ // curls around the mouth: the cloud
+    float th=6.28318*aK.z*s+uT*.9+q*4.,c=6.28318*13.*s*aK.z,m=fr(1.),R=m*(.78+.12*sin(th*2.+q*5.)),e=m*(.2+.07*sin(th*3.+b*.6));
+    p=vec3(cos(th)*(R+e*cos(c)),uH*(1.02+.04*sin(th*2.+q*8.))+e*.9*sin(c),sin(th)*(R+e*cos(c)));y=1.;
+  }else{ // curls at the foot: dust
+    float th=6.28318*aK.z*s-uT*2.6+q*4.,c=6.28318*11.*s*aK.z,R=uR*(.9+.25*sin(th*2.+q*6.+uT)),e=uR*(.2+.08*sin(th*3.+b));
+    p=vec3(cos(th)*(R+e*cos(c)),e*1.05+e*sin(c),sin(th)*(R+e*cos(c)));y=0.;
+  }
+  p.x+=uLean.x*y*y*uH+sin(y*4.-uT*2.3)*uR*.24*y*(1.-y*.4);p.z+=uLean.y*y*y*uH+cos(y*3.6-uT*1.9)*uR*.24*y*(1.-y*.4);return p;
+}
 void main(){
-  float t=position.y; float a=position.x*6.28318;
-  float rr=uR*uK*(.42+.32*t+1.05*pow(t,2.4));
-  rr*=1.+.07*sin(a*3.+t*9.-uTime*uSpin*2.)+.05*sin(a*2.-t*14.+uTime*3.1);
-  vec3 p=vec3(cos(a)*rr,t*uH,sin(a)*rr);
-  p.xz+=uLean*t*t*uH; p.x+=sin(t*4.-uTime*2.3)*uR*.22*t*(1.-t*.4); p.z+=cos(t*3.6-uTime*1.9)*uR*.22*t*(1.-t*.4);
-  vUv=vec2(position.x,t); vT=t; vN=normalize(normalMatrix*vec3(cos(a),-.35,sin(a)));
-  vec4 mv=modelViewMatrix*vec4(p,1.); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv;
+  float s=position.x;vec3 p=P(s),n=P(s+aK.w);vec4 A=projectionMatrix*modelViewMatrix*vec4(p,1.),B=projectionMatrix*modelViewMatrix*vec4(n,1.);
+  vec2 a=A.xy/A.w*uRes*.5,d=B.xy/B.w*uRes*.5-a;float L=length(d);d=L>.001?d/L:vec2(1.,0.);
+  vec4 c=modelViewMatrix*vec4(0.,p.y,0.,1.);vec4 m=modelViewMatrix*vec4(p,1.);vB=smoothstep(-.35,.35,(m.z-c.z)/max(fr(clamp(p.y/uH,0.,1.)),.1)); // 0 behind, 1 in front
+  float big=uR*uFocal/max(A.w,1.),w=clamp(big*.036,1.5,4.6)*mix(.6,1.,vB)*(.82+.3*sin(s*90.+aK.y*30.+uBoil*4.));vS=s*60.+aK.y*17.;vQ=aK.y;
+  w*=smoothstep(0.,.012,s)*smoothstep(1.,.985,s);gl_Position=A;gl_Position.xy+=vec2(-d.y,d.x)*position.y*w*uPx*.5*2./uRes*A.w;
 }`;
-const frag = `
-uniform float uTime,uSpin,uA,uSeed; uniform vec3 cA,cB,cC; varying vec2 vUv; varying float vT; varying vec3 vN; varying vec3 vV;
-float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453);}
-float n(vec2 p,float w){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float x0=mod(i.x,w),x1=mod(i.x+1.,w);
-  return mix(mix(h(vec2(x0,i.y)),h(vec2(x1,i.y)),f.x),mix(h(vec2(x0,i.y+1.)),h(vec2(x1,i.y+1.)),f.x),f.y);}
-void main(){
-  float s=vUv.x*8.+uTime*uSpin*1.1-vT*5.+uSeed; 
-  float a=n(vec2(s,vT*9.-uTime*.9),8.)*.6+n(vec2(s*2.,vT*22.-uTime*1.6),16.)*.4;
-  float rim=1.-abs(dot(normalize(vN),vV));
-  vec3 c=mix(cC,cA,smoothstep(.22,.46,a)); c=mix(c,cB,step(.61,a)); c=mix(c,cB,rim*rim*.35);
-  float al=min(1.,uA*1.25)*smoothstep(.1,.34,a)*mix(1.,.45,rim)*smoothstep(1.,.86,vT);
-  gl_FragColor=vec4(c,al);
-  #include <colorspace_fragment>
-}`;
+// uOut: the pen is running out of ink and the line starts to skip.
+const frag = `varying float vB,vS,vQ;uniform float uOut;void main(){if(uOut>0.&&sin(vS*3.1)+sin(vS*7.7+uBoil*9.)*.8>2.2-uOut*2.4)discard;gl_FragColor=vec4(mix(uPen2,penInk(vQ),vB),1.);}`;
 
 export class Tornado {
   constructor(scene) {
-    this.g = new T.Group(); scene.add(this.g); this.layers = []; this.t = 0; this.lean = new T.Vector2();
-    const geo = new T.PlaneGeometry(1, 1, 40, 26); geo.translate(.5, .5, 0);
-    [[.62, .95, 5.2], [.95, .62, 3.4], [1.22, .32, 2.2]].forEach(([k, a, spin], i) => {
-      const m = new T.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false, side: T.DoubleSide,
-        uniforms: { uTime: { value: 0 }, uR: { value: 1 }, uH: { value: 10 }, uK: { value: k }, uSpin: { value: spin }, uA: { value: a }, uSeed: { value: i * 3.7 }, uLean: { value: this.lean }, cA: { value: new T.Color() }, cB: { value: new T.Color() }, cC: { value: new T.Color() } } });
-      const mesh = new T.Mesh(geo, m); mesh.frustumCulled = false; mesh.renderOrder = 5 + i; this.g.add(mesh); this.layers.push(m);
-    });
-    // Dust skirt at the foot and cloud wall on top share one instanced puff mesh.
-    this.nd = 34; this.nc = 44;
-    this.puffs = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshLambertMaterial({ transparent: true, opacity: .8 }), this.nd + this.nc);
-    this.puffs.frustumCulled = false; this.puffs.renderOrder = 4; this.g.add(this.puffs);
-    this.o = new T.Object3D(); this.gust = 0;
-  }
-  skin(colors) {
-    const [a, b, c] = colors.map(x => new T.Color(x));
-    for (const m of this.layers) { m.uniforms.cA.value.copy(a); m.uniforms.cB.value.copy(b); m.uniforms.cC.value.copy(c); }
-    const mid = a.clone().lerp(b, .35), cl = new T.Color('#e9eef0').lerp(b, .3), cd = new T.Color('#9fb3b8').lerp(c, .15);
-    for (let i = 0; i < this.nd + this.nc; i++) this.puffs.setColorAt(i, i < this.nd ? (i % 3 ? mid : b) : (i % 3 ? cl : cd));
-    this.puffs.instanceColor.needsUpdate = true;
+    this.g = new T.Group(); scene.add(this.g); this.t = 0; this.lean = new T.Vector2(); this.gust = 0; this.out = 0;
+    // Each stroke: kind, seed, turns, points.
+    const S = []; for (let i = 0; i < 6; i++) S.push([0, i / 6 + .03, 12 - i * 1.2, 260]); S.push([1, .1, 1.5, 300], [1, .6, 1.15, 230], [2, .2, 1.4, 220]);
+    const pos = [], K = [], ix = []; for (const [k, q, turns, n] of S) for (let i = 0; i <= n; i++) { const v = pos.length / 3; for (const e of [-1, 1]) { pos.push(i / n, e, 0); K.push(k, q, turns, .4 / n); } if (i < n) ix.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('aK', new T.Float32BufferAttribute(K, 4)); g.setIndex(ix);
+    this.u = { uT: { value: 0 }, uR: { value: 1 }, uH: { value: 10 }, uOut: { value: 0 }, uWild: { value: 0 }, uLean: { value: this.lean } };
+    this.m = new T.Mesh(g, shader(vert, frag, this.u, { transparent: true, depthWrite: false, side: T.DoubleSide })); this.m.frustumCulled = false; this.m.renderOrder = 6; this.g.add(this.m);
+    // White paper behind the scribble, so it stands out on a busy page. Only the far wall: what is caught inside stays on top.
+    const f = new T.PlaneGeometry(1, 1, 28, 14); f.translate(.5, .5, 0);
+    this.back = new T.Mesh(f, shader(`uniform float uT,uR,uH;uniform vec2 uLean;varying float vY;void main(){float t=position.y,a=position.x*6.28318,r=uR*(.34+.3*t+1.12*pow(t,2.2))*(.93+.03*sin(a*5.+uBoil*2.));vY=t;
+      vec3 p=vec3(cos(a)*r,t*uH,sin(a)*r);p.x+=uLean.x*t*t*uH+sin(t*4.-uT*2.3)*uR*.24*t*(1.-t*.4);p.z+=uLean.y*t*t*uH+cos(t*3.6-uT*1.9)*uR*.24*t*(1.-t*.4);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+      `varying float vY;void main(){gl_FragColor=vec4(mix(uWhite,uPen,dots(.1+.16*vY)),.82);}`, this.u, { side: T.FrontSide, transparent: true, depthWrite: false })); this.back.frustumCulled = false; this.back.renderOrder = 4; this.g.add(this.back);
   }
   // World offset of the funnel axis at height t, matching the vertex shader.
   axis(r, h, t, out) {
-    out.x = this.lean.x * t * t * h + Math.sin(t * 4 - this.t * 2.3) * r * .22 * t * (1 - t * .4);
-    out.z = this.lean.y * t * t * h + Math.cos(t * 3.6 - this.t * 1.9) * r * .22 * t * (1 - t * .4);
-    return out;
+    const T0 = this.u.uT.value; out.x = this.lean.x * t * t * h + Math.sin(t * 4 - T0 * 2.3) * r * .24 * t * (1 - t * .4); out.z = this.lean.y * t * t * h + Math.cos(t * 3.6 - T0 * 1.9) * r * .24 * t * (1 - t * .4); return out;
   }
   update(dt, x, z, r, vx, vz, power) {
-    this.t += dt * (1 + this.gust * .8); const h = funnelH(r) * (.25 + .75 * power), R = r * (.3 + .7 * power);
+    this.t += dt * (1 + this.gust * .8); const h = funnelH(r) * (.2 + .8 * power), R = r * (.25 + .75 * power), u = this.u;
     const k = 1 - Math.exp(-dt * 4), sp = 30 + r * 2; this.lean.x += (-vx / sp * .42 - this.lean.x) * k; this.lean.y += (-vz / sp * .42 - this.lean.y) * k;
-    this.g.position.set(x, 0, z); this.g.visible = power > .01;
-    for (const m of this.layers) { const u = m.uniforms; u.uTime.value = this.t; u.uR.value = R * (1 + this.gust * .35); u.uH.value = h; }
-    const o = this.o, ax = this.axis(R, h, 1, {});
-    for (let i = 0; i < this.nd; i++) {
-      const a = i * 2.4 + this.t * (3.4 - i % 3 * .5), q = (i * .618 + this.t * .7) % 1, d = R * (.75 + q * .95);
-      o.position.set(Math.cos(a) * d, R * (.1 + q * .32), Math.sin(a) * d); o.scale.setScalar(R * .3 * Math.sin(q * Math.PI) * power + .001); o.rotation.set(a, a * 2, 0); o.updateMatrix(); this.puffs.setMatrixAt(i, o.matrix);
-    }
-    const top = funnelR(R, 1);
-    for (let i = 0; i < this.nc; i++) {
-      const a = i / this.nc * 18.85 + this.t * (.9 - i % 2 * .3), d = top * (.5 + (i % 5) * .17);
-      o.position.set(ax.x + Math.cos(a) * d, h * (.97 + (i % 3) * .035), ax.z + Math.sin(a) * d); const s = top * (.19 + (i * .37 % 1) * .15) * power * (r > 6 ? .8 : 1); o.scale.set(s, s * .5, s); o.rotation.set(0, a, 0); o.updateMatrix(); this.puffs.setMatrixAt(this.nd + i, o.matrix);
-    }
-    this.puffs.instanceMatrix.needsUpdate = true; this.h = h; this.R = R;
+    this.g.position.set(x, 0, z); this.g.visible = power > .01; u.uT.value = Math.floor(this.t * 16) / 16; u.uR.value = R; u.uH.value = h; u.uWild.value = this.gust; u.uOut.value = this.out; this.h = h; this.R = R;
   }
 }
