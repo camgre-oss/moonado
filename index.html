@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moonado</title>
+<meta name="claude:search" content="Moonado is a 3D arcade game in the browser. You drag a tornado across a low-poly county, swallow chickens, cows, cars, houses and skyscrapers, buy storm upgrades between runs and try to swallow the Moon. Styled as a breaking-news weather broadcast. Similar to hole.io, Katamari and short-run incremental games.">
+<meta name="description" content="Start with a chicken. Finish with the Moon. Free tornado game, no download.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#2f8f96">
+<link rel="stylesheet" href="css/style.css">
+<!--HEAD-->
+</head>
+<body>
+<canvas id="gl" aria-label="Moonado"></canvas>
+<div id="pops" aria-hidden="true"></div>
+<div id="stick" hidden><i></i></div>
+
+<div id="hud" hidden>
+  <div class="row">
+    <div class="slab cash"><span class="live" data-t="live"></span><b id="cash">$0</b></div>
+    <div class="slab clock" id="clockBox"><b id="clock">30</b></div>
+  </div>
+  <div class="grow">
+    <span class="f" id="f0">F0</span>
+    <div class="bar"><i id="bar"></i><span id="nextTxt"></span></div>
+    <span class="f nx" id="f1">F1</span>
+    <img id="nextImg" alt="">
+  </div>
+  <div id="combo"><b id="comboN"></b> <span data-t="combo"></span></div>
+  <div id="target" hidden></div>
+</div>
+<button id="gust" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 15h19a5 5 0 1 0-5-5M6 21h26a5 5 0 1 1-5 5M6 27h13a4 4 0 1 1-4 4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg><span data-t="gust"></span></button>
+<div id="shout" aria-live="polite"></div>
+
+<section id="title" hidden>
+  <h1><span>MOO</span><span>NADO</span></h1>
+  <p data-t="tagline"></p>
+  <div id="drag"><svg viewBox="0 0 120 40" aria-hidden="true"><path d="M14 20h92M24 10 14 20l10 10M96 10l10 10-10 10" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><b id="startTxt"></b></div>
+  <nav>
+    <button id="bDaily" class="btn red"><b data-t="daily"></b><small id="dailySub"></small></button>
+    <button id="bAlbum" class="btn"><b data-t="album"></b><small id="albumSub"></small></button>
+    <button id="bUp" class="btn"><b data-t="upg"></b><small id="upSub"></small></button>
+  </nav>
+</section>
+<div id="corner"><button id="bSound" class="mini"></button><select id="lang" class="mini" aria-label="Language"></select></div>
+
+<section id="extend" class="over" hidden><div class="card">
+  <h2 data-t="extTitle"></h2><p id="extGoal"></p>
+  <button id="extYes" class="btn red big"><svg class="play" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg><b data-t="extBtn"></b></button>
+  <button id="extNo" class="link" data-t="extNo"></button><i id="extBar"></i>
+</div></section>
+
+<section id="news" class="over" hidden>
+  <div class="paper">
+    <div class="story">
+      <div class="photo"><canvas id="photo" width="1080" height="800"></canvas><span class="strap" id="strap"></span></div>
+      <h2 id="headline"></h2>
+      <div class="stats" id="stats"></div>
+      <div class="acts"><button id="x2" class="btn yellow"><svg class="play" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg><b id="x2t"></b></button><button id="bShare" class="btn"><b data-t="share"></b></button></div>
+    </div>
+    <div class="shop">
+      <div class="bank"><span data-t="upg"></span><b id="bank"></b></div>
+      <div id="ups"></div>
+      <div class="acts"><button id="bHome" class="btn"><b data-t="home"></b></button><button id="again" class="btn red big"><b data-t="again"></b></button></div>
+    </div>
+  </div>
+</section>
+
+<section id="moonWin" class="over clear" hidden><div class="win"><h2 data-t="moonT"></h2><p id="moonS"></p><button id="moonBtn" class="btn red big"><b data-t="moonBtn"></b></button></div></section>
+
+<section id="album" class="over" hidden><div class="card wide">
+  <header><h2 data-t="album"></h2><button class="btn close" data-t="back"></button></header>
+  <div class="scrolly"><div id="cards"></div><h3 data-t="skins"></h3><div id="skins"></div></div>
+</div></section>
+
+<section id="shareBox" class="over" hidden><div class="card">
+  <img id="shareImg" alt="Moonado"><p id="shareNote" data-t="save"></p>
+  <div class="acts"><button class="btn close" data-t="back"></button><button id="copy" class="btn red"><b data-t="copy"></b></button></div>
+</div></section>
+
+<div id="ticker"><b data-t="breaking"></b><div><span id="tick"></span></div></div>
+<div id="ad" hidden><div><b data-t="adHere"></b><span id="adN">3</span><p data-t="adNote"></p></div></div>
+<div id="boot">MOONADO</div>
+<script>window.MOONADO = window.MOONADO || { platform: 'demo' };</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
