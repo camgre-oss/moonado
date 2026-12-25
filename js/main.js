@@ -8,6 +8,7 @@ import { U, rgb, printOff, develop } from './print.js';
 import { engraver } from './icons.js';
 import { doodle, ring } from './doodle.js';
 import { Ads } from './ads.js';
+import { count } from './count.js';
 import { SFX, initAudio, setSound, holdSound, siteMute, scratch, setHeat } from './audio.js';
 import { LANGS, setLang, setTown, theTown, lang, detect, t, nameOf, cap, money, num } from './i18n.js';
 
@@ -19,12 +20,13 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), pick = l => l[Ma
 
 // ---------- save ----------
 const KEY = 'moonado1';
-const S = { lv: {}, bank: START, moons: 0, runs: 0, storms: 0, best: 0, coll: {}, skin: 'dust', lang: null, sound: true, daily: { day: 0, best: 0, streak: 0, top: 0 }, loops: 0, town: '', wish: null, wished: '' };
+const S = { lv: {}, bank: START, moons: 0, runs: 0, storms: 0, best: 0, coll: {}, skin: 'dust', lang: null, sound: true, daily: { day: 0, best: 0, streak: 0, top: 0 }, loops: 0, town: '', wish: null, wished: '', born: 0 };
+let onPage = -1, runsHere = 0; // seconds since the first run of this visit, and runs
 const int = v => Math.min(1e60, Math.max(0, Math.floor(+v) || 0)), ints = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).map(([k, v]) => [k, int(v)]));
 // A damaged save never keeps the game from starting.
 function load(raw) {
   let s; try { s = JSON.parse(raw || '{}') || {}; } catch { s = {}; } for (const k of ['bank', 'moons', 'runs', 'storms', 'best', 'loops']) S[k] = int(s[k]); if (!raw) S.bank = START;
-  S.lv = ints(s.lv); S.coll = ints(s.coll); S.daily = { day: 0, best: 0, streak: 0, top: 0, ...ints(s.daily) }; S.daily.top = Math.max(S.daily.top, S.daily.streak); if (S.daily.day > dayAt(today().n + 2).id) S.daily.day = 0; /* the clock was wrong */ S.skin = SKINS[s.skin] ? s.skin : 'dust'; S.town = clean(s.town); S.wished = TYPES[s.wished] ? s.wished : ''; S.wish = TYPES[s.wish?.t] && int(s.wish.n) ? { t: s.wish.t, n: int(s.wish.n), m: int(s.wish.m) } : null; S.lang = LANGS[s.lang] ? s.lang : null; S.sound = s.sound !== false;
+  S.lv = ints(s.lv); S.coll = ints(s.coll); S.daily = { day: 0, best: 0, streak: 0, top: 0, ...ints(s.daily) }; S.daily.top = Math.max(S.daily.top, S.daily.streak); if (S.daily.day > dayAt(today().n + 2).id) S.daily.day = 0; /* the clock was wrong */ S.skin = SKINS[s.skin] ? s.skin : 'dust'; S.town = clean(s.town); S.born = int(s.born); S.wished = TYPES[s.wished] ? s.wished : ''; S.wish = TYPES[s.wish?.t] && int(s.wish.n) ? { t: s.wish.t, n: int(s.wish.n), m: int(s.wish.m) } : null; S.lang = LANGS[s.lang] ? s.lang : null; S.sound = s.sound !== false;
 }
 const save = () => Ads.store.set(KEY, JSON.stringify(S));
 // Asked every time, not once: people leave the tab open overnight. id: 20261225 · n: number of the puzzle
@@ -34,7 +36,7 @@ const today = () => { const d = new Date(); return dayAt(Math.round((Date.UTC(d.
 const inRow = day => S.daily.day === dayAt(day.n - 1).id ? S.daily.streak + 1 : 1;
 // The town can have the name of the player's own. A friend's link brings theirs along.
 let guest = ''; const clean = s => String(s ?? '').replace(/[^\p{L}\p{M}\p{N}' .’-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18);
-const name = () => setTown(S.town || guest), rename = v => { S.town = clean(v); name(); save(); texts(); };
+const name = () => setTown(S.town || guest), rename = v => { S.town = clean(v); if (S.town) count('town'); name(); save(); texts(); };
 let dare = null; // { n: puzzle, money } from the link a friend sent
 async function readDare() { const n = +await Ads.param('d'), c = int(await Ads.param('c')); guest = clean(await Ads.param('t')); name(); if (Number.isInteger(n) && n > 0 && n <= today().n + 1 && c) dare = { n, money: Math.min(c, 1e7) }; }
 
@@ -77,7 +79,7 @@ function newRun(daily = false, cover = false) {
 // The mute button is always at hand: beside the ink while playing, at the top of the page afterwards.
 const horn = to => { if ($('bSound').parentElement !== to) to === HOME ? to.prepend($('bSound')) : to.append($('bSound')); }, HOME = $('corner'), MAST = document.querySelector('#page .mast');
 function begin() {
-  state = 'run'; front = false; show('title', false); show('corner', false); show('hud'); horn($('mute')); show('gust', sim.st.gust > 0); shout(''); note(input.auto ? t(TOUCH ? 'start' : 'startK') : ''); Ads.gameplay(true); initAudio();
+  state = 'run'; front = false; show('title', false); show('corner', false); show('hud'); horn($('mute')); show('gust', sim.st.gust > 0); shout(''); note(input.auto ? t(TOUCH ? 'start' : 'startK') : ''); Ads.gameplay(true); initAudio(); count('start'); onPage = Math.max(onPage, 0);
   // First time: a dashed loop around the nearest hens shows what the pen is for.
   if (sim.call) return moonGuide(); if (S.loops < 3) guide = { L: sim.objs.filter(o => o.alive && o.t === 'chicken' && Math.hypot(o.x - 12, o.z + 29) < 9), t: 0 };
 }
@@ -192,11 +194,11 @@ async function extend() {
 function settle() {
   if (!run || !sim.count) return; const { daily, day, ranked } = run, d = S.daily;
   if (!run.counted) {
-    run.counted = true; S.runs++; if (!daily) S.storms++; else if (ranked && day.id > d.day) { d.streak = inRow(day); S.bank += run.prize = prize(d.streak, S.best); d.top = Math.max(d.top, d.streak); d.day = day.id; d.best = 0; }
+    run.counted = true; S.runs++; if ([2, 5].includes(++runsHere)) count('run-' + runsHere); if (!daily) S.storms++; else if (ranked && day.id > d.day) { d.streak = inRow(day); S.bank += run.prize = prize(d.streak, S.best); d.top = Math.max(d.top, d.streak); d.day = day.id; d.best = 0; }
     run.old = !daily ? S.best : ranked ? d.best : 0;
   }
   S.bank += sim.money - run.paid; run.paid = sim.money; if (!daily) S.best = Math.max(S.best, sim.money); else if (ranked) d.best = Math.max(d.best, sim.money);
-  if (sim.moon && !daily && !run.mooned) { run.mooned = true; S.moons++; S.lv = {}; } save();
+  if (sim.moon && !daily && !run.mooned) { run.mooned = true; S.moons++; count('moon'); S.lv = {}; } save();
 }
 addEventListener('pagehide', settle); document.addEventListener('visibilitychange', () => { if (document.hidden) { settle(); rest(); } });
 // Looking away stops the ink: it runs again when the player moves.
@@ -279,9 +281,9 @@ async function shareText() {
   return [`«${last.line}»`, `Moonado${last.daily ? ', ' + t('dailyDone', { n: last.day.n }).toLowerCase() : ''}. ${t('damages')}: ${money(last.money)}.`, ROAD.map((c, i) => i <= last.cat ? c : '▫️').join('') + (last.lasso > 2 ? ` ➰×${last.lasso}` : ''), url].filter(Boolean).join('\n');
 }
 async function copy() {
-  const { text, file } = clip; try { if (file) return void await navigator.share({ files: [file], text }); } catch (e) { if (e.name === 'AbortError') return; }
+  const { text, file } = clip; try { if (file) { await navigator.share({ files: [file], text }); return count('share'); } } catch (e) { if (e.name === 'AbortError') return; }
   let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch { const a = document.createElement('textarea'); a.value = text; a.style.cssText = 'position:fixed;opacity:0;user-select:text;-webkit-user-select:text'; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch {} a.remove(); }
-  put($('shareNote'), ok ? t('copied') : text);
+  put($('shareNote'), ok ? t('copied') : text); if (ok) count('share');
 }
 
 // ---------- lost and found, pens, moving house ----------
@@ -402,6 +404,7 @@ function frame(ms) {
   U.uFog.value.set(camD * 1.7, camD * 2 + 560); world.minPx = [5, 6, 8, 10][quality]; world.shadows = quality < 3; world.update(dt, tor, time, cam, sim.x, sim.z, r, U.uFocal.value, Math.hypot(sim.vx, sim.vz)); moon(dt, r, cov, mix);
   scratch(power * (state === 'run' || front || cine ? 1 : .25), r, Math.hypot(sim.vx, sim.vz), tor.out); renderer.render(scene, cam); if (wantSnap) { wantSnap = false; snap(); }
   if ((state === 'run' || state === 'ready') && !document.hidden) ladder(raw);
+  if (onPage >= 0) { const m = onPage; onPage += dt; for (const k of [1, 3, 5, 10]) if (m < k * 60 && onPage >= k * 60) count('min-' + k); }
 }
 
 // ---------- boot ----------
@@ -411,5 +414,6 @@ function frame(ms) {
   try { await Promise.race([Promise.all(['20px Mast', '20px Head', '20px Txt', 'italic 20px Txt', 'bold 20px Txt', '20px Pen'].map(f => document.fonts.load(f, 'Moo'))), new Promise(r => setTimeout(r, 2500))]); } catch {}
   const pr = window.MOONADO?.privacy; if (pr) { $('priv').href = pr; show('priv'); if (Ads.platform !== 'adsense') $('move').after($('priv')); }
   resize(); texts(); newRun(false, true); doodle(); Ads.loaded(); requestAnimationFrame(frame); $('boot').className = 'off';
+  { const n = today().n, d = S.born ? n - S.born : 0; count(location.pathname, true); if (d > 0) count(d === 1 || d === 7 ? 'day-' + d : 'day-later'); if (!S.born) { S.born = n; save(); } }
   window.__game = { S, input, newRun, renderer, scene, cam, world, ink, tor, get sim() { return sim; }, get state() { return state; }, get q() { return quality; }, get run() { return run; }, get cine() { return cine; }, cut() { tk = 0; camD = (17 + sim.r * 6.4) * (W < H ? Math.min(1.42, Math.sqrt(H / W)) : 1); }, set quality(v) { quality = v; resize(); } };
 })();

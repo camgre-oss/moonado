@@ -23,6 +23,7 @@ jobs:
       - run: npm run build
         env:
           LINK: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          COUNT: ${{ vars.COUNT }} # optional: Settings > Secrets and variables > Actions > Variables
       - name: Update gh-pages
         run: |
           git config user.name "github-actions[bot]"

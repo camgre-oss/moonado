@@ -7,10 +7,11 @@ const SDK = {
   web: `${LOG}const h=o=>{if(!o.type){L('config:'+(o.sound||''))();if(o.onReady&&__mode!=='silent')setTimeout(o.onReady,5);return}if(o.type==='reward'){if(__mode==='fail')return o.adBreakDone();return o.beforeReward(()=>{L('ad:rewarded')();o.beforeAd();setTimeout(()=>{o.adViewed();o.afterAd();o.adBreakDone()},60)})}L('ad:midgame')();o.beforeAd();setTimeout(o.adBreakDone,60)};const q=window.adsbygoogle;window.adsbygoogle={push:h};q.forEach(h);`,
 };
 (async () => {
-  require('child_process').execFileSync('node', [path.join(__dirname, 'build.mjs'), 'test'], { env: { ...process.env, ADSENSE: 'ca-pub-1', LINK: '' } });
+  require('child_process').execFileSync('node', [path.join(__dirname, 'build.mjs'), 'test'], { env: { ...process.env, ADSENSE: 'ca-pub-1', LINK: '', COUNT: 'https://count.test/count' } });
   const b = await B.launch(); let bad = 0;
   async function visit(name, pkg, mode, run, save = { runs: 3, loops: 2 }, at = '') { // the very first run has no ink offer
     const c = await b.newContext({ viewport: { width: 420, height: 300 }, locale: 'en-US' }), p = await c.newPage(), errs = [], T = Date.now(); p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(([m, s]) => { window.__mode = m; if (m === 'silent' || m === 'late') { const T = setTimeout; window.setTimeout = (f, ms, ...a) => T(f, ms === 12e3 || ms === 20e3 ? 900 : ms, ...a); } /* giving up on an ad takes less time here */ if (s && !localStorage.getItem('moonado1')) localStorage.setItem('moonado1', s); }, [mode, save && JSON.stringify(save)]);
+    if (pkg === 'web') await p.addInitScript(() => { Object.defineProperty(navigator, 'webdriver', { get: () => false }); window.__sent = []; navigator.sendBeacon = u => !!__sent.push(String(u)); }); // (robots are not counted)
     await c.route('**/*', r => { // (the whole context: the privacy page opens in a tab of its own)
       const u = new URL(r.request().url()); if (u.host !== 'moonado.test') { if (!SDK[pkg]) errs.push('external request: ' + u); return r.fulfill({ contentType: 'text/javascript', body: SDK[pkg] || '' }); }
       const f = path.join(B.ROOT, pkg === 'web' ? 'dist-test' : 'dist', pkg, u.pathname.replace(/\/$/, '/index.html')); if (!fs.existsSync(f)) { errs.push('missing ' + u.pathname); return r.fulfill({ status: 404 }); }
@@ -39,7 +40,8 @@ const SDK = {
     ['own site with an ad blocker: no offers, no waiting', 'web', 'silent', async ({ js, st, tap, play, seen }) => { await play(); await st('news'); assert(!await seen('offer') && !await seen('wait'), 'never made to wait'); assert(await js(() => document.getElementById('x2box').hidden)); await js(() => { __game.S.runs = 9; const n = Date.now; Date.now = () => n() + 4e5; }); await tap('again'); await st('ready'); assert(!await seen('wait'), 'never made to wait'); }],
     ['own site in Spanish: page, fonts and shared link', 'web', 'ok', async ({ p, js, st, tap, play }) => {
       assert.equal(await js(() => document.documentElement.lang), 'es'); assert.match(await p.title(), /lazo a la Luna/); assert(await js(() => document.fonts.check('20px Mast') && document.getElementById('priv').href.endsWith('/privacy.html') && !document.getElementById('priv').href.includes('/es/'))); await js(() => { navigator.clipboard.writeText = async s => { window.__clip = s; }; });
-      await play(500, .3); await st('offer'); await tap('extNo'); await st('news'); await tap('bShare'); await p.waitForTimeout(500); await p.click('#copy'); await p.waitForTimeout(100); assert.match(await js(() => window.__clip), /moonado\.test\/es\//);
+      await play(500, .3); await st('offer'); await tap('extNo'); await st('news'); await js(() => { __game.S.town = 'Teruel'; }); await tap('bShare'); await p.waitForTimeout(500); await p.click('#copy'); await p.waitForTimeout(100); assert.match(await js(() => window.__clip), /moonado\.test\/es\//);
+      const sent = await js(() => __sent.map(u => new URL(u)).map(u => u.origin + u.pathname + ' ' + u.searchParams.get('p'))); assert.deepEqual(sent, ['/es/', 'start', 'share'].map(k => 'https://count.test/count ' + k), 'visits are counted'); assert(!(await js(() => __sent.join())).includes('Teruel'), 'but not what players write');
     }, undefined, 'es/'],
     ['no-ads package: no offers, no outside requests', 'crazygames-basic', 'ok', async ({ js, st, play, seen }) => { await play(); await st('news'); assert(!await seen('offer') && !await seen('wait'), 'never made to wait'); assert(await js(() => document.getElementById('x2box').hidden)); }],
   ];

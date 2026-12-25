@@ -1,0 +1,2 @@
+// For hosting on Cloudflare, free: Workers & Pages > Create > import this repository, build command "npm run build".
+{ "name": "moonado", "compatibility_date": "2026-12-25", "assets": { "directory": "./dist/web" } }

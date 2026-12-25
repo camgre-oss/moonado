@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npm install --no-save playwright && npx playwright install --with-deps chromium && sudo apt-get install -y -q ffmpeg
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium && sudo apt-get install -y -q ffmpeg
       - run: rm -f media/*.mp4 && node tools/trailers.mjs "$LANGUAGE"
         env:
           TOWN: ${{ inputs.town }}

@@ -39,6 +39,10 @@ Then open http://localhost:8123. The local version shows pretend ads, so you can
 
 For your own domain with Google ads, set `LINK=https://your-domain/` and `ADSENSE=ca-pub-…` before building.
 
+To count visits, runs, minutes and returns without cookies, make a free [GoatCounter](https://www.goatcounter.com) account and set `COUNT=https://NAME.goatcounter.com/count`. For the page on GitHub, save it as a variable called `COUNT` under Settings > Secrets and variables > Actions > Variables.
+
+`wrangler.jsonc` is for hosting it free on Cloudflare: import the repository there with `npm run build` as the build command.
+
 Every push to `main` publishes the `web` version to GitHub Pages.
 
 ## A clip about your town
@@ -53,6 +57,7 @@ On GitHub, open **Actions > Town clip > Run workflow**, type a town and wait abo
 - `js/pen.js`, `js/tornado.js`, `js/doodle.js`: everything drawn in biro
 - `js/models.js`, `js/world.js`, `js/moon.js`: the town and the Moon
 - `js/ads.js`: ads for each platform
+- `js/count.js`: the optional visit counter
 - `js/i18n.js`: texts
 
 ## Licence

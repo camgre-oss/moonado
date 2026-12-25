@@ -1,4 +1,4 @@
-// Shared by the browser checks. Needs Playwright once: npm install --no-save playwright && npx playwright install chromium
+// Shared by the browser checks. Needs Playwright once: npm install --no-save playwright@1.63.0 && npx playwright install chromium
 const fs = require('fs'), path = require('path'), http = require('http');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain', '.svg': 'image/svg+xml' };
 const ROOT = path.resolve(__dirname, '..');

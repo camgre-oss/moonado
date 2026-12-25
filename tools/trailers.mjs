@@ -1,7 +1,7 @@
 // Makes the videos in media/.  node tools/trailers.mjs es en pt wide tall     (vertical trailers in three languages, and the two for game portals)
 // TOWN=Getafe node tools/trailers.mjs es     the same trailer about your town          LINK=moonado.com     the address on the last frame
 // Every scene is drawn frame by frame in its own browser: a slow computer takes longer, but the video is just as smooth.
-// Needs ffmpeg, and Playwright once: npm install --no-save playwright && npx playwright install chromium
+// Needs ffmpeg, and Playwright once: npm install --no-save playwright@1.63.0 && npx playwright install chromium
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), { TOWN = '', LINK = 'camgre-oss.github.io/moonado', WORKERS } = process.env;
 const V = { es: [540, 960, 'es'], en: [540, 960, 'en'], pt: [540, 960, 'pt'], wide: [960, 540, '', 'preview-landscape-1920x1080'], tall: [540, 810, '', 'preview-portrait-1080x1620'] };

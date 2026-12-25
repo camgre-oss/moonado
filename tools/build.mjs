@@ -3,12 +3,12 @@
 //   crazygames        ads through CrazyGames SDK v3 (Full Launch)
 //   poki              ads through Poki SDK v2
 //   web               GitHub Pages or your own domain. No ads unless ADSENSE is set.
-// Environment: LINK=https://your-site/  (public address, used when sharing)   ADSENSE=ca-pub-xxxx   CONTACT=address or link for the privacy page
+// Environment: LINK=https://your-site/  (public address, used when sharing)   ADSENSE=ca-pub-xxxx   COUNT=https://NAME.goatcounter.com/count (visits and minutes, without cookies)   CONTACT=address or link for the privacy page
 import { build } from 'esbuild'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { fileURLToPath } from 'node:url'; import { privacy } from './privacy.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), dist = path.join(root, process.argv[2] === 'test' ? 'dist-test' : 'dist'), at = (...p) => path.join(root, ...p), env = k => (process.env[k] || '').trim();
-const ads = env('ADSENSE'), link = env('LINK') && env('LINK').replace(/\/*$/, '/');
-if (ads && !/^ca-pub-\d+$/.test(ads)) throw new Error('ADSENSE must look like ca-pub-1234567890'); if (link && !/^https?:\/\/[^\s"'<>]+$/.test(link)) throw new Error('LINK must be a full http(s) address');
-const TARGETS = { 'crazygames-basic': { platform: 'none' }, crazygames: { platform: 'crazygames' }, poki: { platform: 'poki' }, web: { platform: ads ? 'adsense' : 'none', ...(ads && { adsenseClient: ads }), link: link || true, pages: ['es', 'pt'], privacy: 'privacy.html' } };
+const ads = env('ADSENSE'), tally = env('COUNT'), link = env('LINK') && env('LINK').replace(/\/*$/, '/');
+if (tally && !/^https:\/\/[\w.-]+\/count$/.test(tally)) throw new Error('COUNT must look like https://NAME.goatcounter.com/count'); if (ads && !/^ca-pub-\d+$/.test(ads)) throw new Error('ADSENSE must look like ca-pub-1234567890'); if (link && !/^https?:\/\/[^\s"'<>]+$/.test(link)) throw new Error('LINK must be a full http(s) address');
+const TARGETS = { 'crazygames-basic': { platform: 'none' }, crazygames: { platform: 'crazygames' }, poki: { platform: 'poki' }, web: { platform: ads ? 'adsense' : 'none', ...(ads && { adsenseClient: ads }), link: link || true, ...(tally && { count: tally }), pages: ['es', 'pt'], privacy: 'privacy.html' } };
 const PAPER = '#f5b3bb', PAGES = { // title and text of the page, and of the preview when somebody shares it
   en: ['Moonado: lasso the Moon', 'You are a scribble on the local paper. Lasso the hens, then the houses, then the Moon. Free, no download.'],
   es: ['Moonado: échale el lazo a la Luna', 'Eres un garabato en el periódico del pueblo. Échales el lazo a las gallinas, luego a las casas y al final a la Luna. Gratis y sin descargar nada.'],
@@ -35,7 +35,7 @@ for (const [name, cfg] of Object.entries(TARGETS)) {
     // No og:url: it would strip a friend's challenge from links shared on Facebook.
     head += `\n<link rel="icon" href="icon-32.png" sizes="32x32"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">\n<meta property="og:type" content="website"><meta property="og:title" content="${PAGES.en[0]}"><meta property="og:description" content="${TEXT}"><meta property="og:image" content="${link}cover.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">`;
     if (ads) fs.writeFileSync(path.join(d, 'ads.txt'), `google.com, ${ads.slice(3)}, DIRECT, f08c47fec0942fa0\n`);
-    fs.writeFileSync(path.join(d, 'privacy.html'), privacy({ ads, paper: PAPER, contact: env('CONTACT') })); fs.writeFileSync(path.join(d, '.nojekyll'), '');
+    fs.writeFileSync(path.join(d, 'privacy.html'), privacy({ ads, tally, paper: PAPER, contact: env('CONTACT') })); fs.writeFileSync(path.join(d, '.nojekyll'), '');
   }
   let html = fs.readFileSync(at('index.html'), 'utf8').replaceAll('\r\n', '\n').replace(/<meta name="claude:search"[^>]*>\n/, '');
   html = swap(html, '<!--HEAD-->', head); html = swap(html, "window.MOONADO = window.MOONADO || { platform: 'demo' };", `window.MOONADO=${JSON.stringify(cfg)};`);
