@@ -1,0 +1,6 @@
+# The same line endings on every computer, so that Windows does not mark files as changed
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.woff2 binary

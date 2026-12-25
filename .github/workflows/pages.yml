@@ -43,12 +43,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch -q --depth=1 origin gh-pages
           export GIT_INDEX_FILE="$RUNNER_TEMP/pages.index"
           git --work-tree=dist/web add -A -f .
           tree=$(git write-tree)
-          if [ "$tree" = "$(git rev-parse FETCH_HEAD^{tree})" ]; then echo "Nothing new to publish"; exit 0; fi
-          git push origin "$(git commit-tree "$tree" -p FETCH_HEAD -m "Publish ${GITHUB_SHA::7}")":refs/heads/gh-pages
+          if git fetch -q --depth=1 origin gh-pages && [ "$tree" = "$(git rev-parse FETCH_HEAD^{tree})" ]; then echo "Nothing new to publish"; exit 0; fi
+          git push --force origin "$(git commit-tree "$tree" -m "Publish ${GITHUB_SHA::7}")":refs/heads/gh-pages # always a single commit: old builds would only make the repository heavier
   live: # opens the published page and plays a run
     needs: publish
     runs-on: ubuntu-latest

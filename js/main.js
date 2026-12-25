@@ -284,7 +284,7 @@ async function shareText() {
   return [`«${last.line}»`, `Moonado${last.daily ? ', ' + t('dailyDone', { n: last.day.n }).toLowerCase() : ''}. ${t('damages')}: ${money(last.money)}.`, ROAD.map((c, i) => i <= last.cat ? c : '▫️').join('') + (last.lasso > 2 ? ` ➰×${last.lasso}` : ''), url].filter(Boolean).join('\n');
 }
 async function copy() {
-  const { text, file } = clip; try { if (file) { await navigator.share({ files: [file], text }); return count('share'); } } catch (e) { if (e.name === 'AbortError') return; }
+  const { file } = clip, text = clip.text || await shareText(); /* (a portal can take a while to give the link) */ try { if (file) { await navigator.share({ files: [file], text }); return count('share'); } } catch (e) { if (e.name === 'AbortError') return; }
   let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch { const a = document.createElement('textarea'); a.value = text; a.style.cssText = 'position:fixed;opacity:0;user-select:text;-webkit-user-select:text'; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch {} a.remove(); }
   put($('shareNote'), ok ? t('copied') : text); if (ok) count('share');
 }

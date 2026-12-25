@@ -20,7 +20,7 @@ cd moonado
 npm start
 ```
 
-Then open http://localhost:8123. The local version shows pretend ads, so you can try the rewards.
+Then open http://localhost:8123. On Windows you can double-click `play.cmd` instead of `npm start`. The local version shows pretend ads, so you can try the rewards.
 
 ## Commands
 
@@ -38,7 +38,7 @@ Then open http://localhost:8123. The local version shows pretend ads, so you can
 
 `npm run build` makes four versions: `web` (this page or your own domain), `crazygames-basic` (no ads), `crazygames` and `poki`.
 
-For your own domain with Google ads, set `LINK=https://your-domain/` and `ADSENSE=ca-pub-…` before building.
+For your own domain with Google ads, set `LINK=https://your-domain/` and `ADSENSE=ca-pub-…` before building (in the Windows command prompt, `set LINK=https://your-domain/` on a line of its own).
 
 To count visits, runs, minutes and returns without cookies, make a free [GoatCounter](https://www.goatcounter.com) account and set `COUNT=https://NAME.goatcounter.com/count`. For the page on GitHub, save it as a variable called `COUNT` under Settings > Secrets and variables > Actions > Variables.
 
@@ -48,7 +48,9 @@ Every push to `main` goes through all the checks on GitHub. If they pass, the `w
 
 ## A clip about your town
 
-On GitHub, open **Actions > Town clip > Run workflow**, type a town and wait about ten minutes: the video is at the bottom of the page of the finished run. On your computer: `TOWN=Teruel npm run trailers -- es`.
+On GitHub, open **Actions > Town clip > Run workflow**, type a town and wait about ten minutes: the video is at the bottom of the page of the finished run. On your computer: `npm run trailers -- es Teruel`.
+
+The name of the town picks the colour of the paper, the words, the headline and the streets, so no two towns look alike by accident. For another version of the same town, add a number from 0 to 399.
 
 ## Where things are
 
